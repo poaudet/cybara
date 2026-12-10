@@ -172,6 +172,67 @@ describe("agent toolsets", () => {
     }
   });
 
+  test("scopes skills by custom profile allowlists and deny rules", () => {
+    const previous = config.get("tool_profiles");
+    config.set("tool_profiles", {
+      config_only: {
+        toolsets: ["skills", "discovery"],
+        skills: {
+          enabled: true,
+          allow: ["cybara-configuration", "calc", "weather"],
+          deny: ["weather"],
+        },
+      },
+    });
+    try {
+      const policy = resolveAgentToolPolicy(agent({ config: { tool_profile: "config_only" } }));
+      expect(policy.skillsEnabled).toBe(true);
+      expect(policy.allowedSkillNames).toEqual(["cybara-configuration", "calc", "weather"]);
+      expect(policy.deniedSkillNames).toEqual(["weather"]);
+      expect(policy.allowedToolNames).toContain("skill_load");
+      expect(policy.allowedToolNames).toContain("calc");
+      expect(policy.allowedToolNames).not.toContain("weather");
+      expect(policy.allowedToolNames).not.toContain("ocr");
+    } finally {
+      if (previous === undefined) config.set("tool_profiles", {});
+      else config.set("tool_profiles", previous);
+    }
+  });
+
+  test("intersects per-agent skill policy with the profile allowlist", () => {
+    const previous = config.get("tool_profiles");
+    config.set("tool_profiles", {
+      skill_base: {
+        toolsets: ["skills"],
+        skills: { allow: ["alpha", "beta", "gamma"], deny: ["gamma"] },
+      },
+    });
+    try {
+      const policy = resolveAgentToolPolicy(
+        agent({
+          config: {
+            tool_profile: "skill_base",
+            skill_policy: { allow: ["beta", "gamma", "delta"], deny: ["beta"] },
+          },
+        })
+      );
+      expect(policy.allowedSkillNames).toEqual(["beta", "gamma"]);
+      expect(policy.deniedSkillNames).toEqual(["gamma", "beta"]);
+    } finally {
+      if (previous === undefined) config.set("tool_profiles", {});
+      else config.set("tool_profiles", previous);
+    }
+  });
+
+  test("disables all skill access when the agent skill policy is disabled", () => {
+    const policy = resolveAgentToolPolicy(
+      agent({ config: { tool_profile: "full", skill_policy: { enabled: false } } })
+    );
+    expect(policy.skillsEnabled).toBe(false);
+    expect(policy.allowedToolNames).not.toContain("skill_load");
+    expect(policy.allowedToolNames).not.toContain("calc");
+  });
+
   test("supports built-in bot role profile aliases", () => {
     expect(resolveAgentToolPolicy(agent({ config: { tool_profile: "planning" } })).valid).toBe(
       true

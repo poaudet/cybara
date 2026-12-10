@@ -1,9 +1,8 @@
 import {
-  createEligibilityContext,
   createLocalSkill,
   executeSkill,
-  filterEligibleSkills,
-  loadAllSkills,
+  filterSkillsByPolicy,
+  loadEligibleSkills,
 } from "../../skills/index";
 import type { ToolContext } from "../index";
 
@@ -57,11 +56,13 @@ export async function handleSkillLoad(
   const requested = typeof args.name === "string" ? args.name.trim() : "";
   if (!requested) throw new Error("Validation error: 'name' is required.");
   const requestedAlias = normalizeSkillName(requested);
-  const eligible = filterEligibleSkills(
-    await loadAllSkills({ workspaceDir: context?.workspaceDir }),
-    createEligibilityContext()
-  );
-  const entry = eligible.find(
+  const eligible = await loadEligibleSkills(context?.workspaceDir);
+  const scopedEligible = filterSkillsByPolicy(eligible, {
+    enabled: context?.skillsEnabled,
+    allow: context?.allowedSkillNames,
+    deny: context?.deniedSkillNames,
+  });
+  const entry = scopedEligible.find(
     (candidate) =>
       candidate.skill.name.toLowerCase() === requested.toLowerCase() ||
       normalizeSkillName(candidate.skill.name) === requestedAlias

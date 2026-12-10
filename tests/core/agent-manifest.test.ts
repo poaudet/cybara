@@ -53,6 +53,32 @@ describe("agent manifest", () => {
     });
   });
 
+  test("accepts per-skill allow and deny lists in tool profiles", () => {
+    const manifest = parseAgentManifest(
+      yaml([
+        "version: 1",
+        "tool_profiles:",
+        "  configurator:",
+        "    toolsets: [skills, discovery]",
+        "    skills:",
+        "      enabled: true",
+        "      allow: [cybara-configuration, cybara-routines]",
+        "      deny: [cybara-routines]",
+        "agents:",
+        "  - key: config-agent",
+        "    name: Config Agent",
+        "    config:",
+        "      tool_profile: configurator",
+      ]),
+      "/tmp/manifest.yaml"
+    );
+    expect(manifest.tool_profiles?.configurator?.skills).toEqual({
+      enabled: true,
+      allow: ["cybara-configuration", "cybara-routines"],
+      deny: ["cybara-routines"],
+    });
+  });
+
   test("applies reusable templates between defaults and entry overrides", () => {
     const manifest = parseAgentManifest(
       yaml([

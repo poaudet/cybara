@@ -115,6 +115,7 @@ import {
   getSkillCategories,
   getSkills,
   getSkillsStatusReport,
+  getSkillsConfig,
   loadAllSkills,
   registryManager,
 } from "../core/skills/index";
@@ -967,9 +968,10 @@ const routes: Record<string, RouteHandler> = {
   "GET /api/skills/categories": () => getSkillCategories(),
   "GET /api/skills/status": async () => {
     const homeDir = config.getDefaultWorkspaceDir();
-    const allSkills = await loadAllSkills({ workspaceDir: homeDir });
-    const context = createEligibilityContext();
-    const statuses = getSkillsStatusReport(allSkills, context);
+    const skillsConfig = getSkillsConfig();
+    const allSkills = await loadAllSkills({ workspaceDir: homeDir, config: skillsConfig });
+    const context = createEligibilityContext(undefined, skillsConfig);
+    const statuses = getSkillsStatusReport(allSkills, context, skillsConfig);
     return {
       skills: statuses.map((s) => ({
         name: s.skill.name,

@@ -445,6 +445,9 @@ private struct AgentEditorSheet: View {
     @State private var model: String
     @State private var reasoningEffort: String
     @State private var toolProfile: String
+    @State private var skillsEnabled: Bool
+    @State private var allowedSkills: String
+    @State private var deniedSkills: String
     @State private var imageInput: String
     @State private var systemPrompt: String
     @State private var providerModels: [GatewayProviderModel] = []
@@ -471,6 +474,11 @@ private struct AgentEditorSheet: View {
         _model = State(initialValue: agent?.model ?? "")
         _reasoningEffort = State(initialValue: agent?.reasoningEffort ?? "")
         _toolProfile = State(initialValue: agent?.toolProfile ?? "full")
+        let existingConfig = agent?.config?.mapValues(\.anyValue) ?? [:]
+        let skillPolicy = existingConfig["skill_policy"] as? [String: Any] ?? [:]
+        _skillsEnabled = State(initialValue: skillPolicy["enabled"] as? Bool ?? true)
+        _allowedSkills = State(initialValue: (skillPolicy["allow"] as? [String] ?? []).joined(separator: ", "))
+        _deniedSkills = State(initialValue: (skillPolicy["deny"] as? [String] ?? []).joined(separator: ", "))
         _imageInput = State(initialValue: agent?.imageInputMode ?? "auto")
         _systemPrompt = State(initialValue: agent?.system_prompt ?? "")
     }
@@ -511,6 +519,12 @@ private struct AgentEditorSheet: View {
                     Text("Research").tag("research")
                     Text("Read only").tag("safe")
                 }
+                Toggle("Skills enabled", isOn: $skillsEnabled)
+                TextField("Allowed skills (comma-separated; blank = all)", text: $allowedSkills)
+                TextField("Denied skills (comma-separated)", text: $deniedSkills)
+                Text("Use GET /api/skills to list names. Only globally eligible skills can be enabled.")
+                    .font(.system(size: 11, design: .rounded))
+                    .foregroundStyle(.secondary)
                 Picker("Image input", selection: $imageInput) {
                     Text("Auto (model metadata)").tag("auto")
                     Text("Enabled").tag("enabled")
@@ -607,6 +621,13 @@ private struct AgentEditorSheet: View {
             config["model_params"] = modelParams
         }
         config["tool_profile"] = toolProfile
+        var skillPolicy = config["skill_policy"] as? [String: Any] ?? [:]
+        skillPolicy["enabled"] = skillsEnabled
+        let allowed = Array(Set(allowedSkills.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })).sorted()
+        let denied = Array(Set(deniedSkills.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })).sorted()
+        if allowed.isEmpty { skillPolicy.removeValue(forKey: "allow") } else { skillPolicy["allow"] = allowed }
+        if denied.isEmpty { skillPolicy.removeValue(forKey: "deny") } else { skillPolicy["deny"] = denied }
+        config["skill_policy"] = skillPolicy
         if imageInput == "auto" {
             config.removeValue(forKey: "image_input")
         } else {

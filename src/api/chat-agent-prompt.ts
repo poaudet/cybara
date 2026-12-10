@@ -9,7 +9,7 @@ import { config } from "../core/config";
 import db, { type Agent } from "../core/database";
 import { hostPythonTooling } from "../core/python-tooling";
 import { getSandboxPromptInfo } from "../core/sandbox";
-import { createEligibilityContext, filterEligibleSkills, loadAllSkills } from "../core/skills";
+import { filterSkillsByPolicy, loadEligibleSkills } from "../core/skills";
 import { AGENT_TYPE_PROMPTS, buildSystemPrompt } from "../core/system-prompt";
 import { resolveAgentToolPolicy } from "../core/toolsets";
 
@@ -81,12 +81,17 @@ export async function activeAgentSystemPrompt(
   options: ChatAgentPromptOptions = {}
 ): Promise<string> {
   const homeDir = workspaceDir || config.getDefaultWorkspaceDir();
-  let skills: Awaited<ReturnType<typeof filterEligibleSkills>> = [];
+  let skills: Awaited<ReturnType<typeof loadEligibleSkills>> = [];
   try {
-    skills = filterEligibleSkills(
-      await loadAllSkills({ workspaceDir: homeDir }),
-      createEligibilityContext()
-    );
+    const eligible = await loadEligibleSkills(homeDir);
+    const policy = resolveAgentToolPolicy(agent);
+    skills = filterSkillsByPolicy(eligible, {
+      enabled:
+        policy.skillsEnabled &&
+        (policy.allowedToolNames.includes("skill_load") || policy.allowSkills),
+      allow: policy.allowedSkillNames,
+      deny: policy.deniedSkillNames,
+    });
   } catch {
     skills = [];
   }

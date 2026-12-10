@@ -129,78 +129,78 @@ jobs:
           snap: ${{ steps.build.outputs.snap }}
           release: stable
 
-  homebrew:
-    needs: resolve
-    runs-on: ubuntu-latest
-    env:
-      HAS: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
-      GH_TOKEN: ${{ github.token }}
-      VER: ${{ needs.resolve.outputs.version }}
-      REPO: metaspartan/cybara
-      TAP: metaspartan/homebrew-cybara
-    steps:
-      - name: Checkout tap
-        if: env.HAS == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: metaspartan/homebrew-cybara
-          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          path: tap
-      - name: Generate formula + cask
-        if: env.HAS == 'true'
-        run: |
-          set -euo pipefail
-          base="https://github.com/${REPO}/releases/download/v${VER}"
-          digest() { gh api "repos/${REPO}/releases/tags/v${VER}" --jq ".assets[] | select(.name == \"$1\") | .digest" | sed 's/^sha256://'; }
-          mac_arm="$(digest cybara-v${VER}-darwin-arm64-cli)"
-          mac_x64="$(digest cybara-v${VER}-darwin-x64-cli)"
-          lin_arm="$(digest cybara-v${VER}-linux-arm64-cli)"
-          lin_x64="$(digest cybara-v${VER}-linux-x64-cli)"
-          dmg_arm="$(digest Cybara_${VER}_aarch64.dmg)"
-          dmg_x64="$(digest Cybara_${VER}_x64.dmg)"
-          mkdir -p tap/Formula tap/Casks
-          cat > tap/Formula/cybara.rb <<RUBY
-          class Cybara < Formula
-            desc "Self-hosted, open-source AI agent platform (CLI)"
-            homepage "https://cybara.ai"
-            version "${VER}"
-            license "MIT"
-            on_macos do
-              on_arm { url "${base}/cybara-v${VER}-darwin-arm64-cli"; sha256 "${mac_arm}" }
-              on_intel { url "${base}/cybara-v${VER}-darwin-x64-cli"; sha256 "${mac_x64}" }
-            end
-            on_linux do
-              on_arm { url "${base}/cybara-v${VER}-linux-arm64-cli"; sha256 "${lin_arm}" }
-              on_intel { url "${base}/cybara-v${VER}-linux-x64-cli"; sha256 "${lin_x64}" }
-            end
-            def install
-              bin.install Dir["*"].first => "cybara"
-            end
-            test do
-              assert_match "cybara", shell_output("#{bin}/cybara --help", 2)
-            end
-          end
-          RUBY
-          cat > tap/Casks/cybara.rb <<RUBY
-          cask "cybara" do
-            version "${VER}"
-            on_arm { sha256 "${dmg_arm}"; url "${base}/Cybara_#{version}_aarch64.dmg" }
-            on_intel { sha256 "${dmg_x64}"; url "${base}/Cybara_#{version}_x64.dmg" }
-            name "Cybara"
-            desc "Self-hosted, open-source AI agent platform"
-            homepage "https://cybara.ai"
-            app "Cybara.app"
-          end
-          RUBY
-      - name: Commit + push tap
-        if: env.HAS == 'true'
-        run: |
-          cd tap
-          git config user.name "cybara-bot"
-          git config user.email "carsen@wombo.ai"
-          git add Formula/cybara.rb Casks/cybara.rb
-          git commit -m "cybara ${VER}" || { echo "no changes"; exit 0; }
-          git push
+#   homebrew:
+#     needs: resolve
+#     runs-on: ubuntu-latest
+#     env:
+#       HAS: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+#       GH_TOKEN: ${{ github.token }}
+#       VER: ${{ needs.resolve.outputs.version }}
+#       REPO: metaspartan/cybara
+#       TAP: metaspartan/homebrew-cybara
+#     steps:
+#       - name: Checkout tap
+#         if: env.HAS == 'true'
+#         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+#         with:
+#           repository: metaspartan/homebrew-cybara
+#           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+#           path: tap
+#       - name: Generate formula + cask
+#         if: env.HAS == 'true'
+#         run: |
+#           set -euo pipefail
+#           base="https://github.com/${REPO}/releases/download/v${VER}"
+#           digest() { gh api "repos/${REPO}/releases/tags/v${VER}" --jq ".assets[] | select(.name == \"$1\") | .digest" | sed 's/^sha256://'; }
+#           mac_arm="$(digest cybara-v${VER}-darwin-arm64-cli)"
+#           mac_x64="$(digest cybara-v${VER}-darwin-x64-cli)"
+#           lin_arm="$(digest cybara-v${VER}-linux-arm64-cli)"
+#           lin_x64="$(digest cybara-v${VER}-linux-x64-cli)"
+#           dmg_arm="$(digest Cybara_${VER}_aarch64.dmg)"
+#           dmg_x64="$(digest Cybara_${VER}_x64.dmg)"
+#           mkdir -p tap/Formula tap/Casks
+#           cat > tap/Formula/cybara.rb <<RUBY
+#           class Cybara < Formula
+#             desc "Self-hosted, open-source AI agent platform (CLI)"
+#             homepage "https://cybara.ai"
+#             version "${VER}"
+#             license "MIT"
+#             on_macos do
+#               on_arm { url "${base}/cybara-v${VER}-darwin-arm64-cli"; sha256 "${mac_arm}" }
+#               on_intel { url "${base}/cybara-v${VER}-darwin-x64-cli"; sha256 "${mac_x64}" }
+#             end
+#             on_linux do
+#               on_arm { url "${base}/cybara-v${VER}-linux-arm64-cli"; sha256 "${lin_arm}" }
+#               on_intel { url "${base}/cybara-v${VER}-linux-x64-cli"; sha256 "${lin_x64}" }
+#             end
+#             def install
+#               bin.install Dir["*"].first => "cybara"
+#             end
+#             test do
+#               assert_match "cybara", shell_output("#{bin}/cybara --help", 2)
+#             end
+#           end
+#           RUBY
+#           cat > tap/Casks/cybara.rb <<RUBY
+#           cask "cybara" do
+#             version "${VER}"
+#             on_arm { sha256 "${dmg_arm}"; url "${base}/Cybara_#{version}_aarch64.dmg" }
+#             on_intel { sha256 "${dmg_x64}"; url "${base}/Cybara_#{version}_x64.dmg" }
+#             name "Cybara"
+#             desc "Self-hosted, open-source AI agent platform"
+#             homepage "https://cybara.ai"
+#             app "Cybara.app"
+#           end
+#           RUBY
+#       - name: Commit + push tap
+#         if: env.HAS == 'true'
+#         run: |
+#           cd tap
+#           git config user.name "cybara-bot"
+#           git config user.email "carsen@wombo.ai"
+#           git add Formula/cybara.rb Casks/cybara.rb
+#           git commit -m "cybara ${VER}" || { echo "no changes"; exit 0; }
+#           git push
 
   docker:
     needs: resolve

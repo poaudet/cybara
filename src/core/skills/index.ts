@@ -6,8 +6,11 @@ import { listInstalledPlugins } from "../plugins";
 import { handleCalc, handleConvert } from "./calc";
 import { handlePdf } from "./pdf";
 import { handleOcr, handleImageDescribe } from "./ocr";
-import { clearLoadedSkillsCache, parseSkillFile } from "./loader";
+import { clearLoadedSkillsCache, loadAllSkills, parseSkillFile } from "./loader";
+import { createEligibilityContext, filterEligibleSkills } from "./gating";
+import type { SkillsConfig, SkillStatus } from "./types";
 import { cybaraDir } from "../paths";
+import { config as platformConfig } from "../config";
 import { hasMactopBinary, normalizeMactopSampleCount, runMactopJsonSamples } from "../tools/mactop";
 
 export type {
@@ -44,8 +47,23 @@ export {
   createEligibilityContext,
   checkSkillEligibility,
   filterEligibleSkills,
+  filterSkillsByPolicy,
   getSkillsStatusReport,
 } from "./gating";
+
+export function getSkillsConfig(): SkillsConfig | undefined {
+  const value = platformConfig.get<unknown>("skills");
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as SkillsConfig)
+    : undefined;
+}
+
+export async function loadEligibleSkills(workspaceDir?: string): Promise<SkillStatus[]> {
+  const skillsConfig = getSkillsConfig();
+  const entries = await loadAllSkills({ workspaceDir, config: skillsConfig });
+  const context = createEligibilityContext(undefined, skillsConfig);
+  return filterEligibleSkills(entries, context, skillsConfig);
+}
 
 export type {
   SkillRegistry,

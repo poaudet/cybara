@@ -48,3 +48,51 @@ Instructions guide behavior but do not grant authority. Permissions must be enfo
 ## Initial scope exclusions
 
 Provider credentials/account pools, plugin lifecycle, MCP server registration, skill installation, deployment environment variables, gateway authentication, workspace files, and database migrations remain outside this initial suite. Inspect their dedicated documentation and API implementation before changing them.
+
+
+## Per-agent skill assignment
+
+Custom tool profiles can scope skill access by exact skill name. The profile allowlist is an upper bound; an agent-level policy can further restrict it but cannot widen it.
+
+```yaml
+version: 1
+tool_profiles:
+  cybara_configurator:
+    toolsets: [discovery, skills]
+    skills:
+      enabled: true
+      allow:
+        - cybara-configuration
+        - cybara-agent-manifests
+        - cybara-channel-routing
+        - cybara-routines
+        - cybara-runtime-settings
+
+agents:
+  - key: cybara-admin
+    name: Cybara Administrator
+    config:
+      tool_profile: cybara_configurator
+      skill_policy:
+        enabled: true
+        deny: [deployment]
+```
+
+`skills.allow` and `skills.deny` on a tool profile apply to every agent using that profile. `config.skill_policy.allow` and `config.skill_policy.deny` are per-agent restrictions. Allow lists intersect; deny lists combine and take precedence. An explicit empty allow list exposes no named skills. `enabled: false` disables skill discovery and loading for that agent. If no allow list is set, all globally eligible skills remain available except denied names.
+
+The authenticated API exposes the same setting through the agent's existing `config` object (`GET/PUT /api/agents/:id`). Read the agent first, merge `skill_policy` into its existing config, and send the complete config back with the PUT; the update replaces the config object rather than patching nested keys. For example:
+
+```json
+{
+  "config": {
+    "tool_profile": "research",
+    "skill_policy": {
+      "enabled": true,
+      "allow": ["web-research", "academic-research"],
+      "deny": ["web-research"]
+    }
+  }
+}
+```
+
+Global skill disablement, bundled-skill restrictions, plugin state, and platform/dependency eligibility remain authoritative. Skill assignment controls discovery and invocation; it does not grant filesystem, network, MCP, or other tool permissions.

@@ -33,6 +33,23 @@ function agentImageStatusLabel(agent: AgentSummary): string {
   return `Images auto ${agent.supports_images ? "on" : "off"}`;
 }
 
+function agentSkillPolicy(agent: AgentSummary): Record<string, unknown> {
+  const value = agent.config?.skill_policy;
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function skillListInput(value: unknown): string {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string").join(", ")
+    : "";
+}
+
+function parseSkillList(value: string): string[] {
+  return [...new Set(value.split(",").map((item) => item.trim()).filter(Boolean))];
+}
+
 export function AgentSettingsPanel({
   api,
   closeDetail,
@@ -66,6 +83,9 @@ export function AgentSettingsPanel({
     typeof agent.config?.tool_profile === "string" ? agent.config.tool_profile : "full"
   );
   const [imageInput, setImageInput] = useState(agentImageInputMode(agent));
+  const [skillsEnabled, setSkillsEnabled] = useState(agentSkillPolicy(agent).enabled !== false);
+  const [allowedSkills, setAllowedSkills] = useState(skillListInput(agentSkillPolicy(agent).allow));
+  const [deniedSkills, setDeniedSkills] = useState(skillListInput(agentSkillPolicy(agent).deny));
   const [maxContextTokens, setMaxContextTokens] = useState(
     typeof agent.config?.max_context_tokens === "number"
       ? String(agent.config.max_context_tokens)
@@ -110,6 +130,10 @@ export function AgentSettingsPanel({
       typeof agent.config?.tool_profile === "string" ? agent.config.tool_profile : "full"
     );
     setImageInput(agentImageInputMode(agent));
+    const skillPolicy = agentSkillPolicy(agent);
+    setSkillsEnabled(skillPolicy.enabled !== false);
+    setAllowedSkills(skillListInput(skillPolicy.allow));
+    setDeniedSkills(skillListInput(skillPolicy.deny));
     setMaxContextTokens(
       typeof agent.config?.max_context_tokens === "number"
         ? String(agent.config.max_context_tokens)
@@ -146,6 +170,14 @@ export function AgentSettingsPanel({
       } else {
         delete nextConfig.image_input;
       }
+      const skillPolicy: Record<string, unknown> = { ...agentSkillPolicy(agent), enabled: skillsEnabled };
+      const allow = parseSkillList(allowedSkills);
+      const deny = parseSkillList(deniedSkills);
+      if (allow.length) skillPolicy.allow = allow;
+      else delete skillPolicy.allow;
+      if (deny.length) skillPolicy.deny = deny;
+      else delete skillPolicy.deny;
+      nextConfig.skill_policy = skillPolicy;
       const updated = await api.updateAgent(agent.id, {
         name: trimmedName,
         type,
@@ -255,6 +287,30 @@ export function AgentSettingsPanel({
             ]}
             selected={toolProfile}
             onSelect={setToolProfile}
+          />
+          <SettingSelector
+            label="Skills"
+            variant="menu"
+            options={[
+              { label: "Enabled", value: "enabled" },
+              { label: "Disabled", value: "disabled" },
+            ]}
+            selected={skillsEnabled ? "enabled" : "disabled"}
+            onSelect={(value) => setSkillsEnabled(value === "enabled")}
+          />
+          <SettingsTextField
+            help="Comma-separated skill names. Blank means all globally eligible skills. See GET /api/skills for names."
+            label="Allowed skills"
+            onChangeText={setAllowedSkills}
+            placeholder="e.g. cybara-configuration, web-research"
+            value={allowedSkills}
+          />
+          <SettingsTextField
+            help="Comma-separated skill names excluded for this agent."
+            label="Denied skills"
+            onChangeText={setDeniedSkills}
+            placeholder="e.g. deployment, home-assistant"
+            value={deniedSkills}
           />
           <SettingSelector
             label="Image input"

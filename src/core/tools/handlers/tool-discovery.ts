@@ -1,13 +1,25 @@
 import { executeTool, toolSchemas } from "./index";
 import { getToolSchemasForLLM, type ToolContext } from "../index";
 import { mcpManager } from "../../mcp";
-import { getSkills } from "../../skills";
-import { executeSkill } from "../../skills/index";
+import {
+  executeSkill,
+  filterSkillsByPolicy,
+  loadEligibleSkills,
+} from "../../skills/index";
 
 export interface InventoryEntry {
   name: string;
   description: string;
   source: "builtin" | "mcp" | "skill";
+}
+
+async function visibleSkills(context?: ToolContext) {
+  const eligible = await loadEligibleSkills(context?.workspaceDir);
+  return filterSkillsByPolicy(eligible, {
+    enabled: context?.skillsEnabled,
+    allow: context?.allowedSkillNames,
+    deny: context?.deniedSkillNames,
+  });
 }
 
 export async function buildToolInventory(context?: ToolContext): Promise<InventoryEntry[]> {
@@ -40,10 +52,10 @@ export async function buildToolInventory(context?: ToolContext): Promise<Invento
     if (context?.allowDynamicTools === false || context?.allowSkills === false) {
       throw new Error("disabled");
     }
-    for (const skill of getSkills()) {
+    for (const entry of await visibleSkills(context)) {
       entries.push({
-        name: `skill__${skill.name}`,
-        description: skill.description,
+        name: `skill__${entry.skill.name}`,
+        description: entry.skill.description,
         source: "skill",
       });
     }
@@ -147,11 +159,11 @@ export async function handleToolDescribe(
     context?.allowSkills !== false
   ) {
     const skillName = name.slice("skill__".length);
-    const skill = getSkills().find((s) => s.name === skillName);
+    const skill = (await visibleSkills(context)).find((entry) => entry.skill.name === skillName);
     if (skill) {
       return {
         name,
-        description: skill.description,
+        description: skill.skill.description,
         source: "skill",
         inputSchema: {
           type: "object",
@@ -185,6 +197,10 @@ export async function handleToolCall(
       throw new Error(`Tool "${name}" is not enabled for this agent.`);
     }
     const skillName = name.slice("skill__".length);
+    const visible = await visibleSkills(context);
+    if (!visible.some((entry) => entry.skill.name === skillName)) {
+      throw new Error(`Tool "${name}" is not enabled for this agent.`);
+    }
     const result = await executeSkill(skillName, toolArgs);
     return { name, result };
   }

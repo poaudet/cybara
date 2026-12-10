@@ -27,6 +27,8 @@ cybara agents export --file PATH
 2. Query `GET /api/agents`, `GET /api/bots`, and relevant config/role catalogs when IDs or existing settings are unclear.
 3. Preserve stable manifest keys. They are unique across agents and bots and survive renames.
 4. Keep MCP and Skills permissions explicit. Inspect which agents/bots consume a shared profile before changing it.
+5. Use `tool_profiles.<name>.skills.allow` and `.skills.deny` to scope named skills for every agent using a shared profile. Use `agents[].config.skill_policy.allow` and `.deny` for narrower per-agent restrictions; the agent policy cannot widen the profile allowlist.
+6. An explicit empty `allow: []` means no named skills; `enabled: false` disables skills entirely. Deny rules take precedence. Global skill eligibility and disablement remain authoritative.
 5. Do not broaden access merely to make a task easier. A profile cannot override global restrictions or inherited policy.
 6. Run `validate`, then `diff`; review all creates/updates and cross-agent effects.
 7. Apply only after approval, then re-run `diff` and read back affected records.
