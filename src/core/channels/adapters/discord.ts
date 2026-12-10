@@ -485,6 +485,9 @@ export class DiscordAdapter implements ChannelAdapter {
             fileType,
             placeholder,
             files,
+            chatId: String(chatId),
+            senderId: String(userId),
+            chatType: message.guildId ? "group" : "private",
           });
         }
       } catch (error) {

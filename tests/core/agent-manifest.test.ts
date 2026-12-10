@@ -7,6 +7,8 @@ import {
   diffAgentManifest,
   diffBotManifest,
   buildBotManifestPayload,
+  buildRoutineManifestPayload,
+  diffRoutineManifest,
   exportAgentManifest,
   parseAgentManifest,
   type ExistingManifestAgent,
@@ -49,6 +51,52 @@ describe("agent manifest", () => {
       memory_enabled: true,
       model: "fast",
     });
+  });
+
+  test("applies reusable templates between defaults and entry overrides", () => {
+    const manifest = parseAgentManifest(
+      yaml([
+        "version: 1",
+        "defaults:",
+        "  provider_id: default-provider",
+        "templates:",
+        "  research_base:",
+        "    provider_id: research-provider",
+        "    memory_enabled: true",
+        "    config:",
+        "      max_agentic_iterations: 12",
+        "agents:",
+        "  - key: analyst",
+        "    extends: research_base",
+        "    name: Analyst",
+        "    model: override-model",
+        "    config:",
+        "      max_agentic_runtime_seconds: 300",
+      ]),
+      "/tmp/manifest.yaml"
+    );
+    expect(manifest.agents[0]).toMatchObject({
+      provider_id: "research-provider",
+      memory_enabled: true,
+      model: "override-model",
+      config: { max_agentic_iterations: 12, max_agentic_runtime_seconds: 300 },
+    });
+    expect(manifest.agents[0]).not.toHaveProperty("extends");
+  });
+
+  test("rejects references to unknown templates", () => {
+    expect(() =>
+      parseAgentManifest(
+        yaml([
+          "version: 1",
+          "agents:",
+          "  - key: analyst",
+          "    extends: missing",
+          "    name: Analyst",
+        ]),
+        "/tmp/manifest.yaml"
+      )
+    ).toThrow("Unknown template");
   });
 
   test("parses JSON manifests", () => {
@@ -294,5 +342,70 @@ describe("agent manifest", () => {
     );
     expect(withBot.bots[0]?.key).toBe("operator");
     expect(withBot.bots[0]?.config).toEqual({ safe: true });
+  });
+
+  test("diffs and builds manifest routines with disabled-by-default behavior", () => {
+    const manifest = parseAgentManifest(
+      yaml([
+        "version: 1",
+        "agents:",
+        "  - key: operator",
+        "    name: Operator",
+        "routines:",
+        "  - key: morning_check",
+        "    name: Morning check",
+        "    agent: operator",
+        "    schedule: '0 8 * * *'",
+        "    action: Review system health",
+      ]),
+      "/tmp/manifest.yaml"
+    );
+    expect(diffRoutineManifest(manifest, [], new Map())).toEqual([
+      { action: "create", key: "morning_check", name: "Morning check" },
+    ]);
+    const payload = buildRoutineManifestPayload(manifest.routines![0]!, "agent-id");
+    expect(payload).toMatchObject({
+      agent_id: "agent-id",
+      enabled: false,
+      schedule: "0 8 * * *",
+      config: {
+        action: "Review system health",
+        _cybara_manifest: { key: "morning_check", kind: "routine" },
+      },
+    });
+  });
+
+  test("exports managed routines with stable agent references", () => {
+    const exported = exportAgentManifest(
+      [{ id: "agent-id", name: "Operator", config: { _cybara_manifest: { key: "operator" } } }],
+      [],
+      {
+        routines: [
+          {
+            id: "task-id",
+            name: "Morning check",
+            agent_id: "agent-id",
+            schedule: "0 8 * * *",
+            status: "paused",
+            config: {
+              action: "Review health",
+              _cybara_manifest: { key: "morning_check", kind: "routine" },
+            },
+          },
+        ],
+      }
+    );
+    expect(exported.routines).toEqual([
+      {
+        key: "morning_check",
+        name: "Morning check",
+        agent: "operator",
+        schedule: "0 8 * * *",
+        action: "Review health",
+        description: "",
+        enabled: false,
+        type: "scheduled",
+      },
+    ]);
   });
 });

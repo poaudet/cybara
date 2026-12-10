@@ -78,3 +78,71 @@ config:
 ```
 
 The UI constrains `max_tool_iterations` to 1–500 and `max_agentic_runtime_seconds` to 1–86,400. Other supported provider-specific model parameters can remain in `config.model_params`; they are passed through the existing model parameter path rather than introducing a second runtime implementation.
+
+## Ordered channel routing
+
+A channel's `config.routes` array is evaluated from top to bottom before its existing `agent_id` assignment, the global `default_agent_id`, and the first available agent. The first matching rule with an available `agent_id` wins. Rules match only explicit inbound metadata; message text is never inspected and no model-generated routing decision is used.
+
+```json
+{
+  "routes": [
+    {
+      "match": { "chat_type": "group" },
+      "agent_id": "<agent-id-for-group-agent>"
+    },
+    {
+      "match": { "sender_id": "123456789" },
+      "agent_id": "<agent-id-for-operator>"
+    },
+    {
+      "match": { "chat_id": "-100123456" },
+      "agent_id": "<agent-id-for-room-agent>"
+    }
+  ]
+}
+```
+
+Update the channel through `PUT /api/channels/:id` with a `config.routes` array. Existing channel configuration is merged, so credentials and unrelated settings are retained. Supported match fields are `chat_type`, `chat_id`, and `sender_id`; all fields in a rule must match. `group`, `supergroup`, and `guild` normalize to `group`; `private`, `direct`, and `dm` normalize to `private`. Metadata is currently populated by the Telegram, Discord, and Slack inbound handlers where available. If a platform does not provide a field, a rule requiring that field will not match. Existing `agent_id` behavior remains the fallback.
+
+## Reusable templates
+
+Define top-level templates and reference them from agent or bot entries with `extends`:
+
+```yaml
+templates:
+  research_base:
+    type: research
+    memory_enabled: true
+    config:
+      max_agentic_iterations: 24
+      model_params:
+        reasoning_effort: high
+
+agents:
+  - key: technical_researcher
+    extends: research_base
+    name: Technical Researcher
+    model: research-model
+    config:
+      max_agentic_runtime_seconds: 900
+```
+
+Precedence is `defaults`, then the selected template, then the individual entry. This is a single-level inheritance model: templates do not extend other templates. Nested `config` objects are merged recursively; arrays and scalar values are replaced by the more specific layer. Unknown template references fail validation.
+
+## Declarative routines
+
+Routines are declared at the manifest root and reference an agent or bot by its stable manifest key:
+
+```yaml
+routines:
+  - key: daily_health_check
+    name: Daily infrastructure report
+    agent: homelab_admin
+    schedule: "0 8 * * *"
+    enabled: false
+    action: >
+      Review infrastructure health, identify anomalies,
+      and summarize findings.
+```
+
+`cybara agents diff` includes routine changes. `cybara agents sync --apply` reconciles them through the task API and stores the stable key in task config metadata. Imported routines are paused by default; set `enabled: true` explicitly to activate a schedule. Removing a routine from the manifest does not delete its task or run history. `export` includes managed routines and their enabled state.

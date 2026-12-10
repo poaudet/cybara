@@ -28,6 +28,7 @@ const manifestToolsetIds = [
 const AgentEntrySchema = z
   .object({
     key: z.string().regex(keyPattern),
+    extends: z.string().regex(keyPattern).optional(),
     name: z.string().trim().min(1).max(120),
     type: z.enum(agentTypes).optional(),
     model: z.string().trim().min(1).max(200).optional(),
@@ -90,6 +91,7 @@ const AgentDefaultsSchema = z
 const BotEntrySchema = z
   .object({
     key: z.string().regex(keyPattern),
+    extends: z.string().regex(keyPattern).optional(),
     name: z.string().trim().min(1).max(120),
     title: z.string().trim().max(80).optional(),
     description: z.string().trim().max(2_000).optional(),
@@ -154,6 +156,23 @@ const ManifestSchema = z
   .object({
     version: z.literal(1),
     defaults: AgentDefaultsSchema.optional(),
+    templates: z.record(z.string().regex(keyPattern), AgentDefaultsSchema).optional(),
+    routines: z
+      .array(
+        z
+          .object({
+            key: z.string().regex(keyPattern),
+            name: z.string().trim().min(1).max(120),
+            agent: z.string().regex(keyPattern),
+            schedule: z.string().trim().min(1).max(120),
+            action: z.string().trim().min(1).max(10_000),
+            description: z.string().trim().max(2_000).optional(),
+            enabled: z.boolean().optional(),
+            type: z.enum(["scheduled", "triggered", "recurring"]).optional(),
+          })
+          .strict()
+      )
+      .optional(),
     tool_profiles: z.record(z.string().regex(keyPattern), ToolProfileManifestSchema).optional(),
     bot_roles: z.record(z.string().regex(keyPattern), BotRoleManifestSchema).optional(),
     agents: z.array(AgentEntrySchema).default([]),
@@ -180,11 +199,43 @@ const ManifestSchema = z
         });
       keys.add(bot.key);
     }
+    const templates = manifest.templates ?? {};
+    for (const [collection, entries] of [
+      ["agents", manifest.agents],
+      ["bots", manifest.bots],
+    ] as const) {
+      for (const [index, entry] of entries.entries()) {
+        if (entry.extends && !templates[entry.extends]) {
+          context.addIssue({
+            code: "custom",
+            path: [collection, index, "extends"],
+            message: "Unknown template: " + entry.extends,
+          });
+        }
+      }
+    }
+    const routineKeys = new Set<string>();
+    for (const [index, routine] of (manifest.routines ?? []).entries()) {
+      if (routineKeys.has(routine.key))
+        context.addIssue({
+          code: "custom",
+          path: ["routines", index, "key"],
+          message: "Duplicate routine key: " + routine.key,
+        });
+      routineKeys.add(routine.key);
+      if (!keys.has(routine.agent))
+        context.addIssue({
+          code: "custom",
+          path: ["routines", index, "agent"],
+          message: "Routine agent must reference an agent or bot manifest key: " + routine.agent,
+        });
+    }
   });
 
 export type AgentManifestEntry = z.infer<typeof AgentEntrySchema>;
 export type BotManifestEntry = z.infer<typeof BotEntrySchema>;
 export type AgentManifest = z.infer<typeof ManifestSchema>;
+export type RoutineManifestEntry = NonNullable<AgentManifest["routines"]>[number];
 
 export interface ExistingManifestAgent {
   id: string;
@@ -197,6 +248,16 @@ export interface ExistingManifestAgent {
   system_prompt?: string;
   tools?: AgentManifestEntry["tools"];
   memory_enabled?: boolean;
+  config?: Record<string, unknown>;
+}
+
+export interface ExistingManifestRoutine {
+  id: string;
+  name: string;
+  agent_id?: string;
+  schedule?: string;
+  type?: "scheduled" | "triggered" | "recurring";
+  status?: string;
   config?: Record<string, unknown>;
 }
 
@@ -294,7 +355,17 @@ export function parseAgentManifest(source: string, filePath: string): AgentManif
   return {
     ...manifest,
     agents: manifest.agents.map((entry) => {
-      const merged = { ...manifest.defaults, ...entry };
+      const template = entry.extends ? manifest.templates?.[entry.extends] : undefined;
+      const merged = {
+        ...manifest.defaults,
+        ...template,
+        ...entry,
+        config: deepMerge(
+          objectRecord(manifest.defaults?.config),
+          deepMerge(objectRecord(template?.config), objectRecord(entry.config))
+        ),
+      };
+      delete (merged as Record<string, unknown>).extends;
       if (entry.system_prompt !== undefined) delete merged.system_prompt_file;
       if (entry.system_prompt_file !== undefined) delete merged.system_prompt;
       return {
@@ -305,7 +376,17 @@ export function parseAgentManifest(source: string, filePath: string): AgentManif
       };
     }),
     bots: manifest.bots.map((entry): BotManifestEntry => {
-      const merged = { ...manifest.defaults, ...entry } as BotManifestEntry;
+      const template = entry.extends ? manifest.templates?.[entry.extends] : undefined;
+      const merged = {
+        ...manifest.defaults,
+        ...template,
+        ...entry,
+        config: deepMerge(
+          objectRecord(manifest.defaults?.config),
+          deepMerge(objectRecord(template?.config), objectRecord(entry.config))
+        ),
+      } as BotManifestEntry;
+      delete (merged as Record<string, unknown>).extends;
       if (entry.system_prompt !== undefined) delete merged.system_prompt_file;
       if (entry.system_prompt_file !== undefined) delete merged.system_prompt;
       return {
@@ -430,6 +511,80 @@ export function diffBotManifest(
   });
 }
 
+export function routineManifestKey(routine: ExistingManifestRoutine): string | undefined {
+  const metadata = objectRecord(objectRecord(routine.config)._cybara_manifest);
+  return typeof metadata.key === "string" && metadata.kind === "routine" ? metadata.key : undefined;
+}
+
+export function buildRoutineManifestPayload(
+  entry: RoutineManifestEntry,
+  agentId: string,
+  existing?: ExistingManifestRoutine
+): Record<string, unknown> {
+  const config = deepMerge(objectRecord(existing?.config), {
+    action: entry.action,
+    description: entry.description ?? "",
+    _cybara_manifest: { key: entry.key, kind: "routine", version: 1 },
+  });
+  return {
+    name: entry.name,
+    agent_id: agentId,
+    schedule: entry.schedule,
+    type: entry.type ?? "scheduled",
+    action: entry.action,
+    description: entry.description ?? "",
+    config,
+    enabled: entry.enabled === true,
+  };
+}
+
+export function diffRoutineManifest(
+  manifest: AgentManifest,
+  existingRoutines: ExistingManifestRoutine[],
+  agentIds: Map<string, string>
+): ManifestOperation[] {
+  const managed = new Map<string, ExistingManifestRoutine>();
+  for (const routine of existingRoutines) {
+    const key = routineManifestKey(routine);
+    if (!key) continue;
+    if (managed.has(key))
+      throw new Error("Duplicate managed routine manifest key in database: " + key);
+    managed.set(key, routine);
+  }
+  return (manifest.routines ?? []).map((entry) => {
+    const existing = managed.get(entry.key);
+    const agentId = agentIds.get(entry.agent);
+    if (!existing) return { action: "create", key: entry.key, name: entry.name };
+    if (!agentId)
+      return {
+        action: "update",
+        key: entry.key,
+        name: entry.name,
+        id: existing.id,
+        changes: ["agent_id"],
+      };
+    const desired = buildRoutineManifestPayload(entry, agentId, existing);
+    const current = {
+      name: existing.name,
+      agent_id: existing.agent_id,
+      schedule: existing.schedule,
+      type: existing.type ?? "scheduled",
+      action: objectRecord(existing.config).action,
+      description: objectRecord(existing.config).description ?? "",
+      config: existing.config ?? {},
+      enabled: existing.status === "pending" || existing.status === "running",
+    };
+    const changes = Object.entries(desired)
+      .filter(
+        ([field, value]) => normalized(current[field as keyof typeof current]) !== normalized(value)
+      )
+      .map(([field]) => field);
+    return changes.length
+      ? { action: "update", key: entry.key, name: entry.name, id: existing.id, changes }
+      : { action: "unchanged", key: entry.key, name: entry.name, id: existing.id };
+  });
+}
+
 export function buildBotManifestPayload(
   entry: BotManifestEntry,
   existing?: ExistingManifestBot
@@ -482,13 +637,43 @@ export function exportAgentManifest(
   settings?: {
     tool_profiles?: AgentManifest["tool_profiles"];
     bot_roles?: AgentManifest["bot_roles"];
+    routines?: ExistingManifestRoutine[];
   }
 ): AgentManifest {
   const regularAgents = agents.filter((agent) => !objectRecord(agent.config).bot_mode);
+  const agentKeys = new Map<string, string>();
+  for (const agent of regularAgents) {
+    const key = manifestKey(agent);
+    if (key) agentKeys.set(agent.id, key);
+  }
+  for (const bot of bots) if (bot.manifest_key) agentKeys.set(bot.id, bot.manifest_key);
   return {
     version: 1,
     ...(settings?.tool_profiles ? { tool_profiles: settings.tool_profiles } : {}),
     ...(settings?.bot_roles ? { bot_roles: settings.bot_roles } : {}),
+    ...(settings?.routines
+      ? {
+          routines: settings.routines.flatMap((routine) => {
+            const key = routineManifestKey(routine);
+            const agentKey = routine.agent_id ? agentKeys.get(routine.agent_id) : undefined;
+            if (!key || !agentKey || !routine.schedule) return [];
+            const config = objectRecord(routine.config);
+            const action = typeof config.action === "string" ? config.action : routine.name;
+            return [
+              {
+                key,
+                name: routine.name,
+                agent: agentKey,
+                schedule: routine.schedule,
+                action,
+                description: typeof config.description === "string" ? config.description : "",
+                enabled: routine.status === "pending" || routine.status === "running",
+                type: routine.type ?? "scheduled",
+              },
+            ];
+          }),
+        }
+      : {}),
     agents: regularAgents.map((agent) => {
       const key =
         manifestKey(agent) ||

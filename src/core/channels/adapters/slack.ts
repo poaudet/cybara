@@ -231,6 +231,9 @@ export class SlackAdapter implements ChannelAdapter {
           filePath: inboundFile.filePath,
           fileType: inboundFile.fileType,
           placeholder: inboundFile.placeholder,
+          chatId: String(chatId),
+          senderId: String(userId),
+          chatType: "private",
         });
       }
     } catch (error) {

@@ -557,6 +557,9 @@ export interface MessageHandlerAttachmentInfo {
 
 export interface MessageHandlerFileInfo extends MessageHandlerAttachmentInfo {
   channelId: string;
+  chatId?: string;
+  chatType?: string;
+  senderId?: string;
   files?: MessageHandlerAttachmentInfo[];
 }
 

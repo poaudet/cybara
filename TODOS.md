@@ -268,10 +268,10 @@ channels:
 
 ### Implementation tasks
 
-- [ ] Preserve current agent_id behavior as the default.
-- [ ] Add optional, ordered routing rules.
-- [ ] Validate sender and chat identifiers.
-- [ ] Route only using explicit metadata, never arbitrary message text or model-generated decisions.
+- [x] Preserve current agent_id behavior as the default.
+- [x] Add optional, ordered routing rules.
+- [x] Match only validated metadata fields (chat_type, chat_id, sender_id).
+- [x] Route only using explicit metadata, never arbitrary message text or model-generated decisions.
 
 ## 7. Declarative bot routines
 
@@ -299,9 +299,9 @@ bots:
 
 ### Implementation tasks
 
-- [ ] Reconcile routines with taskScheduler.create() and taskScheduler.update().
-- [ ] Use stable routine keys.
-- [ ] Make imported routines disabled by default unless explicitly enabled in the manifest.
+- [x] Reconcile routines through the task API backed by taskScheduler.create() and taskScheduler.update().
+- [x] Use stable routine keys in task config metadata.
+- [x] Make imported routines disabled by default unless explicitly enabled in the manifest.
 
 ## 8. Configuration quality and safety improvements
 
@@ -350,9 +350,11 @@ Phase 2 implementation status: custom tool profiles, bot API configuration parit
 
 ### Phase 3 — Automation
 
-1. Channel routing rules.
-2. Declarative bot routines.
-3. Agent/team templates and reusable inheritance.
+- [x] Ordered channel routing rules based only on explicit inbound metadata.
+- [x] Declarative routines reconciled through the existing task scheduler.
+- [x] Reusable agent/bot templates with documented defaults → template → entry precedence.
+
+Phase 3 implementation status: metadata-based channel routing, declarative scheduled routines, and reusable agent/bot templates are implemented. Routines are disabled by default on import, use stable manifest keys, and are reconciled non-destructively. See `docs/agent-configuration.md`.
 
 ## Proposed unified manifest
 

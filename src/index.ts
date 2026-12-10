@@ -1391,7 +1391,11 @@ telegramBot.setMessageHandler(async (message, chatId, userId, channelId, fileInf
     const validation = validateMessageSize(fullMessage || message);
     if (!validation.valid) return validation.error || "Message is too large";
     const images = buildChannelImages(fileInfo);
-    const routing = resolveChannelAgentRouting(channelId, agentManager.list());
+    const routing = resolveChannelAgentRouting(channelId, agentManager.list(), {
+      chatId: String(chatId),
+      senderId: String(userId),
+      chatType: fileInfo?.chatType,
+    });
 
     const response = await handleChat({
       message: fullMessage || message,
@@ -1429,7 +1433,11 @@ const createChannelChatHandler =
     const validation = validateMessageSize(fullMessage || message);
     if (!validation.valid) return validation.error || "Message is too large";
     const images = buildChannelImages(fileInfo);
-    const routing = resolveChannelAgentRouting(fileInfo.channelId, agentManager.list());
+    const routing = resolveChannelAgentRouting(fileInfo.channelId, agentManager.list(), {
+      chatId: fileInfo.chatId || String(chatId),
+      senderId: fileInfo.senderId,
+      chatType: fileInfo?.chatType,
+    });
     const response = await handleChat({
       message: fullMessage || message,
       agentId: routing.agentId,

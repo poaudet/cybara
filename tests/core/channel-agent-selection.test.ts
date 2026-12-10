@@ -64,6 +64,34 @@ describe("channel agent selection", () => {
     );
   });
 
+  test("uses the first matching metadata route before the channel default", () => {
+    const fallbackId = createAgent("Channel fallback");
+    const routedId = createAgent("Group agent");
+    const channelId = createChannel(fallbackId);
+    tables.channels.update(channelId, {
+      config: {
+        agent_id: fallbackId,
+        routes: [
+          { match: { chat_type: "group", sender_id: "user-7" }, agent_id: routedId },
+          { match: { chat_id: "room-9" }, agent_id: fallbackId },
+        ],
+      },
+    });
+
+    expect(
+      resolveChannelAgentId(channelId, [{ id: fallbackId }, { id: routedId }], {
+        chatType: "group",
+        senderId: "user-7",
+      })
+    ).toBe(routedId);
+    expect(
+      resolveChannelAgentId(channelId, [{ id: fallbackId }, { id: routedId }], {
+        chatType: "private",
+        senderId: "user-7",
+      })
+    ).toBe(fallbackId);
+  });
+
   test("falls back to the gateway default and then the first available agent", () => {
     const firstAgentId = createAgent("First Agent");
     const defaultAgentId = createAgent("Default Agent");

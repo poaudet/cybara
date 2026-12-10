@@ -4,6 +4,10 @@ import { configDir } from "../../core/paths";
 import {
   buildAgentManifestPayload,
   buildBotManifestPayload,
+  buildRoutineManifestPayload,
+  diffRoutineManifest,
+  routineManifestKey,
+  manifestKey,
   diffAgentManifest,
   diffBotManifest,
   exportAgentManifest,
@@ -13,12 +17,15 @@ import {
   stringifyAgentManifest,
   type ExistingManifestAgent,
   type ExistingManifestBot,
+  type ExistingManifestRoutine,
   type ManifestOperation,
   type AgentManifest,
 } from "../../core/agent-manifest";
 import { getFlagValue, hasFlag } from "./args";
 
-type AgentManifestCommandSettings = Pick<AgentManifest, "tool_profiles" | "bot_roles">;
+type AgentManifestCommandSettings = Pick<AgentManifest, "tool_profiles" | "bot_roles"> & {
+  routines?: ExistingManifestRoutine[];
+};
 
 interface AgentManifestCommandOptions {
   fetchAPI: <T>(endpoint: string, options?: RequestInit) => Promise<T | null>;
@@ -67,6 +74,13 @@ async function getBots(
   return Array.isArray(response?.bots) ? response.bots : null;
 }
 
+async function getTasks(
+  fetchAPI: AgentManifestCommandOptions["fetchAPI"]
+): Promise<ExistingManifestRoutine[] | null> {
+  const tasks = await fetchAPI<ExistingManifestRoutine[]>("/api/tasks");
+  return Array.isArray(tasks) ? tasks : null;
+}
+
 async function getConfig(
   fetchAPI: AgentManifestCommandOptions["fetchAPI"]
 ): Promise<Record<string, unknown> | null> {
@@ -98,7 +112,11 @@ export async function runAgentManifestCommand(
         Object.keys(manifest.tool_profiles ?? {}).length +
         " tool profiles, " +
         Object.keys(manifest.bot_roles ?? {}).length +
-        " bot roles"
+        " bot roles, " +
+        Object.keys(manifest.templates ?? {}).length +
+        " templates, " +
+        (manifest.routines ?? []).length +
+        " routines"
     );
     return;
   }
@@ -106,9 +124,13 @@ export async function runAgentManifestCommand(
     const agents = await getAgents(options.fetchAPI);
     const bots = await getBots(options.fetchAPI);
     const settings = await getConfig(options.fetchAPI);
-    if (!agents || !bots || !settings)
-      throw new Error("Failed to retrieve agents, bots, and configuration from the Cybara API");
+    const tasks = await getTasks(options.fetchAPI);
+    if (!agents || !bots || !settings || !tasks)
+      throw new Error(
+        "Failed to retrieve agents, bots, tasks, and configuration from the Cybara API"
+      );
     const manifest = exportAgentManifest(agents, bots, {
+      routines: tasks,
       tool_profiles: settings.tool_profiles as AgentManifestCommandSettings["tool_profiles"],
       bot_roles: settings.bot_roles as AgentManifestCommandSettings["bot_roles"],
     });
@@ -132,12 +154,23 @@ export async function runAgentManifestCommand(
   const agents = await getAgents(options.fetchAPI);
   const bots = await getBots(options.fetchAPI);
   const settings = await getConfig(options.fetchAPI);
-  if (!agents || !bots || !settings)
-    throw new Error("Failed to retrieve agents, bots, and configuration from the Cybara API");
+  const tasks = await getTasks(options.fetchAPI);
+  if (!agents || !bots || !settings || !tasks)
+    throw new Error(
+      "Failed to retrieve agents, bots, tasks, and configuration from the Cybara API"
+    );
   const operations = diffAgentManifest(manifest, agents);
   const botOperations = diffBotManifest(manifest, bots);
+  const agentIds = new Map<string, string>();
+  for (const agent of agents) {
+    const key = manifestKey(agent);
+    if (key) agentIds.set(key, agent.id);
+  }
+  for (const bot of bots) if (bot.manifest_key) agentIds.set(bot.manifest_key, bot.id);
+  const routineOperations = diffRoutineManifest(manifest, tasks, agentIds);
   printOperations(operations, "agent");
   printOperations(botOperations, "bot");
+  printOperations(routineOperations, "routine");
   const settingsOperations: ManifestOperation[] = [];
   for (const field of ["tool_profiles", "bot_roles"] as const) {
     const desired = manifest[field];
@@ -210,9 +243,47 @@ export async function runAgentManifestCommand(
       );
     applied += 1;
   }
+  const refreshedAgents = await getAgents(options.fetchAPI);
+  const refreshedBots = await getBots(options.fetchAPI);
+  if (!refreshedAgents || !refreshedBots)
+    throw new Error("Failed to refresh agent records before routine sync");
+  const refreshedAgentIds = new Map<string, string>();
+  for (const agent of refreshedAgents) {
+    const key = manifestKey(agent);
+    if (key) refreshedAgentIds.set(key, agent.id);
+  }
+  for (const bot of refreshedBots)
+    if (bot.manifest_key) refreshedAgentIds.set(bot.manifest_key, bot.id);
+  const tasksByKey = new Map<string, ExistingManifestRoutine>();
+  for (const task of tasks) {
+    const key = routineManifestKey(task);
+    if (key) tasksByKey.set(key, task);
+  }
+  for (const entry of manifest.routines ?? []) {
+    const existing = tasksByKey.get(entry.key);
+    const operation = routineOperations.find((item) => item.key === entry.key);
+    if (!operation || operation.action === "unchanged") continue;
+    const agentId = refreshedAgentIds.get(entry.agent);
+    if (!agentId)
+      throw new Error(
+        "Routine " + entry.key + " references an agent that was not provisioned: " + entry.agent
+      );
+    const payload = buildRoutineManifestPayload(entry, agentId, existing);
+    const endpoint = existing ? "/api/tasks/" + encodeURIComponent(existing.id) : "/api/tasks";
+    const result = await options.fetchAPI<unknown>(endpoint, {
+      method: existing ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!result)
+      throw new Error(
+        "Failed to " + (existing ? "update" : "create") + " manifest routine " + entry.key
+      );
+    applied += 1;
+  }
   console.log(
     "\nApplied " +
       applied +
-      " changes across agents, bots, and global configuration. Unlisted records were left untouched."
+      " changes across agents, bots, routines, and global configuration. Unlisted records were left untouched."
   );
 }
