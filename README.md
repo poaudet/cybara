@@ -60,7 +60,7 @@ cybara
 
 The installer selects the correct release for the current platform and verifies its published SHA256 checksum. You can also run Cybara without installing it with `bunx cybara`.
 
-For version-controlled agent configuration, see the [agent manifest guide](docs/agent-manifests.md).
+For version-controlled agent, bot, tool-profile, and role configuration, see the [agent manifest guide](docs/agent-manifests.md). For custom tool profiles, bot roles, and execution budgets, see the [agent and bot configuration guide](docs/agent-configuration.md).
 
 ---
 

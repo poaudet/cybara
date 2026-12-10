@@ -4,6 +4,8 @@ import { agentRoutes } from "../../src/api/agent-routes";
 import { deleteSession, getSession } from "../../src/api/chat-session-api";
 import { agentManager } from "../../src/core/agent";
 import { taskScheduler } from "../../src/core/scheduler";
+import { config } from "../../src/core/config";
+import { parseAgentConfig } from "../../src/core/agent-internals";
 import { botSessionId } from "../../shared/bot-mode";
 import { BOT_ROLE_IDS, BOT_ROLE_PRESETS } from "../../shared/bot-roles";
 
@@ -164,6 +166,93 @@ describe("bot routes", () => {
     expect(custom.bot.role).toBeNull();
   });
 
+  test("supports independent bot configuration and custom role presets", async () => {
+    const previousRoles = config.get("bot_roles");
+    const previousProfiles = config.get("tool_profiles");
+    config.set("bot_roles", {
+      homelab_admin: {
+        title: "Homelab Administrator",
+        description: "Operates self-hosted services.",
+        focus: "Prioritize reliability and reversible changes.",
+        agentType: "ops",
+        toolProfile: "homelab_tools",
+      },
+    });
+    config.set("tool_profiles", {
+      homelab_tools: {
+        toolsets: ["files", "process", "discovery"],
+        mcp: { enabled: true },
+        skills: { enabled: false },
+      },
+    });
+    try {
+      const roles = (await botRoutes["GET /api/bots/roles"]?.({})) as {
+        roles: Array<{ id: string; title: string; toolProfile: string }>;
+      };
+      expect(roles.roles.find((role) => role.id === "homelab_admin")).toMatchObject({
+        title: "Homelab Administrator",
+        toolProfile: "homelab_tools",
+      });
+
+      const create = botRoutes["POST /api/bots"];
+      const update = botRoutes["PUT /api/bots/:id"];
+      const created = (await create?.({
+        name: "Homelab Operator",
+        role: "homelab_admin",
+        model: "operator-model",
+        type: "ops",
+        memory_enabled: false,
+        tools: [{ name: "read" }],
+        system_prompt: "Operate only within approved maintenance windows.",
+        config: { max_agentic_runtime_seconds: 120, model_params: { temperature: 0.1 } },
+        manifest_key: "homelab-operator",
+      })) as {
+        bot: {
+          id: string;
+          role: string;
+          type: string;
+          memory_enabled: boolean;
+          tool_profile: string;
+        };
+      };
+      createdAgentIds.push(created.bot.id);
+      const agent = agentManager.get(created.bot.id);
+      expect(created.bot).toMatchObject({
+        role: "homelab_admin",
+        type: "ops",
+        memory_enabled: false,
+        tool_profile: "homelab_tools",
+      });
+      expect(JSON.parse(String(agent?.tools))).toEqual([{ name: "read" }]);
+      expect(agent?.system_prompt).toContain("Prioritize reliability and reversible changes.");
+      expect(agent?.system_prompt).toContain("Operate only within approved maintenance windows.");
+      expect(parseAgentConfig(agent?.config)).toMatchObject({
+        _cybara_manifest: { key: "homelab-operator" },
+        max_agentic_runtime_seconds: 120,
+        model_params: { temperature: 0.1 },
+      });
+
+      await update?.(
+        {
+          memory_enabled: true,
+          config: { model_params: { max_tool_iterations: 7 } },
+          manifest_key: "homelab-operator-v2",
+        },
+        { id: created.bot.id }
+      );
+      expect(Boolean(agentManager.get(created.bot.id)?.memory_enabled)).toBe(true);
+      expect(parseAgentConfig(agentManager.get(created.bot.id)?.config)).toMatchObject({
+        model_params: { temperature: 0.1, max_tool_iterations: 7 },
+        _cybara_manifest: { key: "homelab-operator-v2" },
+      });
+    } finally {
+      if (previousRoles === undefined) config.set("bot_roles", {});
+      else config.set("bot_roles", previousRoles);
+      if (previousProfiles === undefined) config.set("tool_profiles", {});
+      else config.set("tool_profiles", previousProfiles);
+    }
+  });
+
   test("rejects malformed names and unknown bot ids", async () => {
     const create = botRoutes["POST /api/bots"];
     const ensure = botRoutes["POST /api/bots/:id/session"];
@@ -228,7 +317,9 @@ describe("bot routes", () => {
     const teammatePrompt = agentManager.get(lead.bot.id)?.system_prompt || "";
     expect(teammatePrompt).toContain("@deep-research");
     expect(teammatePrompt).toContain(`agentId: ${researcher.bot.id}`);
-    expect(teammatePrompt).toContain("maxToolIterations 12");
+    expect(teammatePrompt).toContain(
+      "Set maxToolIterations only when the child genuinely needs a tighter bound"
+    );
     expect(teammatePrompt).not.toContain("TAIL_SHOULD_NOT_ENTER_TEAM_PROMPTS");
 
     await update?.({ name: "Launch Director" }, { id: lead.bot.id });

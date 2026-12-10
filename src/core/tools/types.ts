@@ -38,6 +38,8 @@ export interface ToolContext {
   requiredToolName?: string;
   allowedToolNames?: string[];
   allowDynamicTools?: boolean;
+  allowMcpTools?: boolean;
+  allowSkills?: boolean;
   abortSignal?: AbortSignal;
   modelParamsOverride?: Record<string, unknown>;
   useModelRouter?: boolean;

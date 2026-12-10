@@ -223,6 +223,17 @@ export const agentsApi = {
 
 export const botsApi = {
   list: () => fetchApi<{ bots: BotRosterItem[] }>("/bots"),
+  roles: () =>
+    fetchApi<{
+      roles: Array<{
+        id: string;
+        title: string;
+        description: string;
+        focus: string;
+        toolProfile: string;
+        agentType: string;
+      }>;
+    }>("/bots/roles"),
   create: (input: {
     name: string;
     title?: string;
@@ -231,6 +242,14 @@ export const botsApi = {
     base_agent_id?: string;
     model?: string;
     provider_id?: string;
+    provider_pool_id?: string;
+    fallback_provider_id?: string;
+    type?: string;
+    tools?: Array<Record<string, unknown>>;
+    memory_enabled?: boolean;
+    config?: Record<string, unknown>;
+    system_prompt?: string;
+    manifest_key?: string;
     profile_image?: string | null;
   }) =>
     fetchApi<{ bot: BotRosterItem; session_id: string }>("/bots", {
@@ -248,6 +267,14 @@ export const botsApi = {
       pinned?: boolean;
       model?: string;
       provider_id?: string;
+      provider_pool_id?: string;
+      fallback_provider_id?: string;
+      type?: string;
+      tools?: Array<Record<string, unknown>>;
+      memory_enabled?: boolean;
+      config?: Record<string, unknown>;
+      system_prompt?: string;
+      manifest_key?: string;
       profile_image?: string | null;
     }
   ) =>

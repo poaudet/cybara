@@ -59,6 +59,11 @@ export interface BotRosterItem {
   model?: string;
   provider?: string;
   provider_id?: string;
+  provider_pool_id?: string | null;
+  fallback_provider_id?: string;
+  type?: string;
+  tool_profile?: string;
+  manifest_key?: string | null;
   status?: Agent["status"];
   mention_handle?: string;
   tools?: string[];

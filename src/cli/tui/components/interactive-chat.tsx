@@ -754,9 +754,9 @@ export function InteractiveChatTUI({
           );
           return true;
         }
-        const valid = ["full", "coding", "research", "safe"];
+        const valid = ["full", "coding", "research", "safe", "mcp_operator"];
         if (!valid.includes(value)) {
-          setNotice("Usage: /tools full|coding|research|safe|show");
+          setNotice("Usage: /tools full|coding|research|safe|mcp_operator|show");
           return true;
         }
         const detail = await fetchAPI<AgentSummary>(

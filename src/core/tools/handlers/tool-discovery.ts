@@ -24,7 +24,9 @@ export async function buildToolInventory(context?: ToolContext): Promise<Invento
   }
 
   try {
-    if (context?.allowDynamicTools === false) throw new Error("disabled");
+    if (context?.allowDynamicTools === false || context?.allowMcpTools === false) {
+      throw new Error("disabled");
+    }
     for (const tool of mcpManager.getAllTools()) {
       entries.push({
         name: `${tool.serverId}__${tool.name}`,
@@ -35,7 +37,9 @@ export async function buildToolInventory(context?: ToolContext): Promise<Invento
   } catch {}
 
   try {
-    if (context?.allowDynamicTools === false) throw new Error("disabled");
+    if (context?.allowDynamicTools === false || context?.allowSkills === false) {
+      throw new Error("disabled");
+    }
     for (const skill of getSkills()) {
       entries.push({
         name: `skill__${skill.name}`,
@@ -118,7 +122,11 @@ export async function handleToolDescribe(
     };
   }
 
-  if (name.includes("__") && context?.allowDynamicTools !== false) {
+  if (
+    name.includes("__") &&
+    context?.allowDynamicTools !== false &&
+    context?.allowMcpTools !== false
+  ) {
     const [serverId, toolName] = name.split("__", 2);
     const status = mcpManager.getStatus(serverId);
     const tool = status?.tools.find((t) => t.name === toolName);
@@ -133,7 +141,11 @@ export async function handleToolDescribe(
     }
   }
 
-  if (name.startsWith("skill__") && context?.allowDynamicTools !== false) {
+  if (
+    name.startsWith("skill__") &&
+    context?.allowDynamicTools !== false &&
+    context?.allowSkills !== false
+  ) {
     const skillName = name.slice("skill__".length);
     const skill = getSkills().find((s) => s.name === skillName);
     if (skill) {
@@ -169,7 +181,7 @@ export async function handleToolCall(
   }
 
   if (name.startsWith("skill__")) {
-    if (context?.allowDynamicTools === false) {
+    if (context?.allowDynamicTools === false || context?.allowSkills === false) {
       throw new Error(`Tool "${name}" is not enabled for this agent.`);
     }
     const skillName = name.slice("skill__".length);
@@ -178,7 +190,7 @@ export async function handleToolCall(
   }
 
   if (name.includes("__")) {
-    if (context?.allowDynamicTools === false) {
+    if (context?.allowDynamicTools === false || context?.allowMcpTools === false) {
       throw new Error(`Tool "${name}" is not enabled for this agent.`);
     }
     const [serverId, toolName] = name.split("__", 2);

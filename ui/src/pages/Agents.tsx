@@ -48,6 +48,10 @@ const toolProfiles = [
   { value: "coding", label: "Coding" },
   { value: "research", label: "Research" },
   { value: "safe", label: "Read only" },
+  { value: "mcp_operator", label: "MCP Operator" },
+  { value: "planning", label: "Planning" },
+  { value: "ops", label: "Operations" },
+  { value: "conversation", label: "Conversation" },
 ];
 
 function agentToolProfile(agent: Pick<Agent, "config">): string {
@@ -98,6 +102,10 @@ function buildConfig(formData: FormData, existing?: unknown): Record<string, unk
   } else {
     delete modelParams.reasoning_effort;
   }
+  const maxToolIterations = Number.parseInt(String(formData.get("max_tool_iterations") || ""), 10);
+  if (Number.isFinite(maxToolIterations) && maxToolIterations > 0)
+    modelParams.max_tool_iterations = Math.min(500, maxToolIterations);
+  else delete modelParams.max_tool_iterations;
   if (Object.keys(modelParams).length > 0) {
     config.model_params = modelParams;
   } else {
@@ -110,6 +118,13 @@ function buildConfig(formData: FormData, existing?: unknown): Record<string, unk
   } else {
     delete config.image_input;
   }
+  const runtimeSeconds = Number.parseInt(
+    String(formData.get("max_agentic_runtime_seconds") || ""),
+    10
+  );
+  if (Number.isFinite(runtimeSeconds) && runtimeSeconds > 0)
+    config.max_agentic_runtime_seconds = Math.min(86400, runtimeSeconds);
+  else delete config.max_agentic_runtime_seconds;
   const contextTokensRaw = (formData.get("max_context_tokens") as string) || "";
   const contextTokens = Number.parseInt(contextTokensRaw, 10);
   if (Number.isFinite(contextTokens) && contextTokens > 0) {
@@ -146,12 +161,25 @@ export function Agents() {
 
   const [defaultModel, setDefaultModel] = useState("");
   const [savingDefaultModel, setSavingDefaultModel] = useState(false);
+  const [toolProfileOptions, setToolProfileOptions] = useState(toolProfiles);
 
   useEffect(() => {
     let mounted = true;
     void settingsApi.getConfig().then((res) => {
-      if (mounted && res.success && typeof res.data?.default_model === "string") {
-        setDefaultModel(res.data.default_model as string);
+      if (mounted && res.success) {
+        if (typeof res.data?.default_model === "string")
+          setDefaultModel(res.data.default_model as string);
+        const custom =
+          res.data?.tool_profiles && typeof res.data.tool_profiles === "object"
+            ? Object.keys(res.data.tool_profiles as Record<string, unknown>).map((value) => ({
+                value,
+                label: value,
+              }))
+            : [];
+        setToolProfileOptions([
+          ...toolProfiles,
+          ...custom.filter((item) => !toolProfiles.some((builtin) => builtin.value === item.value)),
+        ]);
       }
     });
     return () => {
@@ -328,6 +356,7 @@ export function Agents() {
         title="Create Agent"
         providers={providers || []}
         pools={providerPools || []}
+        toolProfileOptions={toolProfileOptions}
         isLoading={createAgent.isPending}
       />
 
@@ -339,6 +368,7 @@ export function Agents() {
         title="Edit Agent"
         providers={providers || []}
         pools={providerPools || []}
+        toolProfileOptions={toolProfileOptions}
         isLoading={updateAgent.isPending}
         initialData={editingAgent}
       />
@@ -472,6 +502,7 @@ function AgentModal({
   title,
   providers,
   pools,
+  toolProfileOptions,
   isLoading,
   initialData,
 }: {
@@ -481,6 +512,7 @@ function AgentModal({
   title: string;
   providers: Array<{ id: string; name: string; provider?: string }>;
   pools: ProviderAccountPool[];
+  toolProfileOptions: Array<{ value: string; label: string }>;
   isLoading: boolean;
   initialData?: Agent;
 }) {
@@ -653,7 +685,7 @@ function AgentModal({
             label="Tool Profile"
             name="tool_profile"
             defaultValue={initialData ? agentToolProfile(initialData) : "full"}
-            options={toolProfiles}
+            options={toolProfileOptions}
           />
 
           <div className="space-y-1.5">
@@ -689,6 +721,40 @@ function AgentModal({
               metadata.
             </p>
           </div>
+
+          <Input
+            label="Max Tool Iterations"
+            name="max_tool_iterations"
+            type="number"
+            min={1}
+            max={500}
+            defaultValue={
+              initialData
+                ? String(
+                    (
+                      parseAgentConfig(initialData.config).model_params as
+                        | Record<string, unknown>
+                        | undefined
+                    )?.max_tool_iterations ?? ""
+                  )
+                : ""
+            }
+            placeholder="Use runtime default"
+          />
+
+          <Input
+            label="Max Agent Runtime (seconds)"
+            name="max_agentic_runtime_seconds"
+            type="number"
+            min={1}
+            max={86400}
+            defaultValue={
+              initialData
+                ? String(parseAgentConfig(initialData.config).max_agentic_runtime_seconds ?? "")
+                : ""
+            }
+            placeholder="Use runtime default"
+          />
 
           <Input
             label="Max Context Length (tokens)"

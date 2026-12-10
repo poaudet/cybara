@@ -1,5 +1,6 @@
 import { parseAgentConfig } from "./agent-internals";
-import { type BotRoleId, botRolePreset, isBotRoleId } from "../../shared/bot-roles";
+import { botRolePreset } from "../../shared/bot-roles";
+import { config } from "./config";
 import { normalizeBotProfileImage } from "../../shared/bot-profile-image";
 
 export interface BotProfileMetadata {
@@ -8,7 +9,7 @@ export interface BotProfileMetadata {
   hidden: boolean;
   pinned: boolean;
   baseSystemPrompt: string;
-  role: BotRoleId | null;
+  role: string | null;
   profileImage: string;
 }
 
@@ -45,7 +46,10 @@ export function readBotProfileMetadata(config: unknown): BotProfileMetadata {
     hidden: record.hidden === true,
     pinned: record.pinned === true,
     baseSystemPrompt: boundedText(record.base_system_prompt, 20_000),
-    role: isBotRoleId(record.role) ? record.role : null,
+    role:
+      typeof record.role === "string" && /^[a-z0-9][a-z0-9._-]{0,79}$/.test(record.role)
+        ? record.role
+        : null,
     profileImage: normalizeBotProfileImage(record.profile_image) ?? "",
   };
 }
@@ -77,9 +81,22 @@ export function buildBotSystemPrompt(
   title: string,
   description: string,
   teammates: string,
-  role: BotRoleId | null = null
+  role: string | null = null
 ): string {
-  const preset = botRolePreset(role);
+  const builtIn = botRolePreset(role);
+  const customRoles = config.get<Record<string, unknown>>("bot_roles") ?? {};
+  const custom =
+    role && customRoles[role] && typeof customRoles[role] === "object"
+      ? (customRoles[role] as Record<string, unknown>)
+      : null;
+  const preset =
+    builtIn ??
+    (custom
+      ? {
+          title: typeof custom.title === "string" ? custom.title : role,
+          focus: typeof custom.focus === "string" ? custom.focus : "",
+        }
+      : null);
   const identity = [
     `You are ${name}, a persistent Cybara bot.`,
     title ? `Your role is ${title}.` : "",

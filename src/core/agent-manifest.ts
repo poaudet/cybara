@@ -5,64 +5,185 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 const agentTypes = ["main", "research", "coder", "planner", "ops", "subagent", "worker"] as const;
 const keyPattern = /^[a-z0-9][a-z0-9._-]{0,79}$/;
+const manifestToolsetIds = [
+  "files",
+  "process",
+  "web",
+  "memory",
+  "sessions",
+  "artifacts",
+  "wallet",
+  "channels",
+  "connectors",
+  "media",
+  "skills",
+  "language",
+  "planning",
+  "discovery",
+  "automation",
+  "platform",
+  "orchestration",
+] as const;
 
-const AgentEntrySchema = z.object({
-  key: z.string().regex(keyPattern),
-  name: z.string().trim().min(1).max(120),
-  type: z.enum(agentTypes).optional(),
-  model: z.string().trim().min(1).max(200).optional(),
-  provider_id: z.string().trim().min(1).max(200).optional(),
-  provider_pool_id: z.string().trim().min(1).max(200).optional(),
-  fallback_provider_id: z.string().trim().min(1).max(200).optional(),
-  system_prompt: z.string().optional(),
-  system_prompt_file: z.string().trim().min(1).optional(),
-  memory_enabled: z.boolean().optional(),
-  tools: z.array(z.object({
-    name: z.string().min(1),
-    description: z.string().optional(),
-    input_schema: z.record(z.string(), z.unknown()).optional(),
-    handler: z.string().optional(),
-  })).optional(),
-  config: z.record(z.string(), z.unknown()).optional(),
-}).strict().refine((entry) => !(entry.system_prompt !== undefined && entry.system_prompt_file !== undefined), {
-  message: "Use system_prompt or system_prompt_file, not both",
-});
-
-const AgentDefaultsSchema = z.object({
-  type: z.enum(agentTypes).optional(),
-  model: z.string().trim().min(1).max(200).optional(),
-  provider_id: z.string().trim().min(1).max(200).optional(),
-  provider_pool_id: z.string().trim().min(1).max(200).optional(),
-  fallback_provider_id: z.string().trim().min(1).max(200).optional(),
-  system_prompt: z.string().optional(),
-  system_prompt_file: z.string().trim().min(1).optional(),
-  memory_enabled: z.boolean().optional(),
-  tools: z.array(z.object({
-    name: z.string().min(1),
-    description: z.string().optional(),
-    input_schema: z.record(z.string(), z.unknown()).optional(),
-    handler: z.string().optional(),
-  })).optional(),
-  config: z.record(z.string(), z.unknown()).optional(),
-}).strict().refine((entry) => !(entry.system_prompt !== undefined && entry.system_prompt_file !== undefined), {
-  message: "Use system_prompt or system_prompt_file, not both",
-});
-
-const ManifestSchema = z.object({
-  version: z.literal(1),
-  defaults: AgentDefaultsSchema.optional(),
-  agents: z.array(AgentEntrySchema).default([]),
-}).strict().superRefine((manifest, context) => {
-  const keys = new Set<string>();
-  for (const [index, agent] of manifest.agents.entries()) {
-    if (keys.has(agent.key)) {
-      context.addIssue({ code: "custom", path: ["agents", index, "key"], message: "Duplicate manifest key: " + agent.key });
+const AgentEntrySchema = z
+  .object({
+    key: z.string().regex(keyPattern),
+    name: z.string().trim().min(1).max(120),
+    type: z.enum(agentTypes).optional(),
+    model: z.string().trim().min(1).max(200).optional(),
+    provider_id: z.string().trim().min(1).max(200).optional(),
+    provider_pool_id: z.string().trim().min(1).max(200).optional(),
+    fallback_provider_id: z.string().trim().min(1).max(200).optional(),
+    system_prompt: z.string().optional(),
+    system_prompt_file: z.string().trim().min(1).optional(),
+    memory_enabled: z.boolean().optional(),
+    tools: z
+      .array(
+        z.object({
+          name: z.string().min(1),
+          description: z.string().optional(),
+          input_schema: z.record(z.string(), z.unknown()).optional(),
+          handler: z.string().optional(),
+        })
+      )
+      .optional(),
+    config: z.record(z.string(), z.unknown()).optional(),
+  })
+  .strict()
+  .refine(
+    (entry) => !(entry.system_prompt !== undefined && entry.system_prompt_file !== undefined),
+    {
+      message: "Use system_prompt or system_prompt_file, not both",
     }
-    keys.add(agent.key);
-  }
-});
+  );
+
+const AgentDefaultsSchema = z
+  .object({
+    type: z.enum(agentTypes).optional(),
+    model: z.string().trim().min(1).max(200).optional(),
+    provider_id: z.string().trim().min(1).max(200).optional(),
+    provider_pool_id: z.string().trim().min(1).max(200).optional(),
+    fallback_provider_id: z.string().trim().min(1).max(200).optional(),
+    system_prompt: z.string().optional(),
+    system_prompt_file: z.string().trim().min(1).optional(),
+    memory_enabled: z.boolean().optional(),
+    tools: z
+      .array(
+        z.object({
+          name: z.string().min(1),
+          description: z.string().optional(),
+          input_schema: z.record(z.string(), z.unknown()).optional(),
+          handler: z.string().optional(),
+        })
+      )
+      .optional(),
+    config: z.record(z.string(), z.unknown()).optional(),
+  })
+  .strict()
+  .refine(
+    (entry) => !(entry.system_prompt !== undefined && entry.system_prompt_file !== undefined),
+    {
+      message: "Use system_prompt or system_prompt_file, not both",
+    }
+  );
+
+const BotEntrySchema = z
+  .object({
+    key: z.string().regex(keyPattern),
+    name: z.string().trim().min(1).max(120),
+    title: z.string().trim().max(80).optional(),
+    description: z.string().trim().max(2_000).optional(),
+    role: z.string().regex(keyPattern).nullable().optional(),
+    hidden: z.boolean().optional(),
+    pinned: z.boolean().optional(),
+    profile_image: z.string().optional(),
+    type: z.enum(["main", "research", "coder", "planner", "ops"]).optional(),
+    model: z.string().trim().min(1).max(200).optional(),
+    provider_id: z.string().trim().min(1).max(200).optional(),
+    provider_pool_id: z.string().trim().min(1).max(200).optional(),
+    fallback_provider_id: z.string().trim().min(1).max(200).optional(),
+    system_prompt: z.string().optional(),
+    system_prompt_file: z.string().trim().min(1).optional(),
+    memory_enabled: z.boolean().optional(),
+    tools: z
+      .array(
+        z.object({
+          name: z.string().min(1),
+          description: z.string().optional(),
+          input_schema: z.record(z.string(), z.unknown()).optional(),
+          handler: z.string().optional(),
+        })
+      )
+      .optional(),
+    config: z.record(z.string(), z.unknown()).optional(),
+  })
+  .strict()
+  .refine(
+    (entry) => !(entry.system_prompt !== undefined && entry.system_prompt_file !== undefined),
+    {
+      message: "Use system_prompt or system_prompt_file, not both",
+    }
+  );
+
+const ToolProfileManifestSchema = z
+  .object({
+    toolsets: z.array(z.enum(manifestToolsetIds)),
+    tools: z
+      .object({
+        allow: z.array(z.string().min(1)).optional(),
+        deny: z.array(z.string().min(1)).optional(),
+      })
+      .strict()
+      .optional(),
+    mcp: z.object({ enabled: z.boolean() }).strict().optional(),
+    skills: z.object({ enabled: z.boolean() }).strict().optional(),
+  })
+  .strict();
+
+const BotRoleManifestSchema = z
+  .object({
+    title: z.string().trim().min(1).max(80),
+    description: z.string().trim().max(2_000),
+    focus: z.string().trim().max(4_000),
+    agentType: z.enum(["main", "research", "coder", "planner", "ops"]).optional(),
+    toolProfile: z.string().regex(keyPattern).optional(),
+  })
+  .strict();
+
+const ManifestSchema = z
+  .object({
+    version: z.literal(1),
+    defaults: AgentDefaultsSchema.optional(),
+    tool_profiles: z.record(z.string().regex(keyPattern), ToolProfileManifestSchema).optional(),
+    bot_roles: z.record(z.string().regex(keyPattern), BotRoleManifestSchema).optional(),
+    agents: z.array(AgentEntrySchema).default([]),
+    bots: z.array(BotEntrySchema).default([]),
+  })
+  .strict()
+  .superRefine((manifest, context) => {
+    const keys = new Set<string>();
+    for (const [index, agent] of manifest.agents.entries()) {
+      if (keys.has(agent.key))
+        context.addIssue({
+          code: "custom",
+          path: ["agents", index, "key"],
+          message: "Duplicate manifest key: " + agent.key,
+        });
+      keys.add(agent.key);
+    }
+    for (const [index, bot] of manifest.bots.entries()) {
+      if (keys.has(bot.key))
+        context.addIssue({
+          code: "custom",
+          path: ["bots", index, "key"],
+          message: "Duplicate manifest key: " + bot.key,
+        });
+      keys.add(bot.key);
+    }
+  });
 
 export type AgentManifestEntry = z.infer<typeof AgentEntrySchema>;
+export type BotManifestEntry = z.infer<typeof BotEntrySchema>;
 export type AgentManifest = z.infer<typeof ManifestSchema>;
 
 export interface ExistingManifestAgent {
@@ -79,6 +200,17 @@ export interface ExistingManifestAgent {
   config?: Record<string, unknown>;
 }
 
+export interface ExistingManifestBot extends ExistingManifestAgent {
+  manifest_key?: string | null;
+  role?: string | null;
+  title?: string;
+  description?: string;
+  hidden?: boolean;
+  pinned?: boolean;
+  profile_image?: string;
+  manifest_config?: Record<string, unknown>;
+}
+
 export interface ManifestOperation {
   action: "create" | "update" | "unchanged";
   key: string;
@@ -88,16 +220,27 @@ export interface ManifestOperation {
 }
 
 function objectRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 }
 
-function deepMerge(base: Record<string, unknown>, updates: Record<string, unknown>): Record<string, unknown> {
+function deepMerge(
+  base: Record<string, unknown>,
+  updates: Record<string, unknown>
+): Record<string, unknown> {
   const result = { ...base };
   for (const [key, value] of Object.entries(updates)) {
     const current = result[key];
-    result[key] = value && typeof value === "object" && !Array.isArray(value) && current && typeof current === "object" && !Array.isArray(current)
-      ? deepMerge(objectRecord(current), objectRecord(value))
-      : value;
+    result[key] =
+      value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      current &&
+      typeof current === "object" &&
+      !Array.isArray(current)
+        ? deepMerge(objectRecord(current), objectRecord(value))
+        : value;
   }
   return result;
 }
@@ -105,9 +248,20 @@ function deepMerge(base: Record<string, unknown>, updates: Record<string, unknow
 function normalized(value: unknown): string {
   if (Array.isArray(value)) return "[" + value.map(normalized).join(",") + "]";
   if (value && typeof value === "object") {
-    return "{" + Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => JSON.stringify(key) + ":" + normalized(item)).join(",") + "}";
+    return (
+      "{" +
+      Object.entries(value as Record<string, unknown>)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, item]) => JSON.stringify(key) + ":" + normalized(item))
+        .join(",") +
+      "}"
+    );
   }
   return JSON.stringify(value) ?? String(value);
+}
+
+export function manifestValuesEqual(left: unknown, right: unknown): boolean {
+  return normalized(left) === normalized(right);
 }
 
 function isWithinDirectory(root: string, target: string): boolean {
@@ -150,6 +304,17 @@ export function parseAgentManifest(source: string, filePath: string): AgentManif
           : merged.system_prompt,
       };
     }),
+    bots: manifest.bots.map((entry): BotManifestEntry => {
+      const merged = { ...manifest.defaults, ...entry } as BotManifestEntry;
+      if (entry.system_prompt !== undefined) delete merged.system_prompt_file;
+      if (entry.system_prompt_file !== undefined) delete merged.system_prompt;
+      return {
+        ...merged,
+        system_prompt: merged.system_prompt_file
+          ? resolvePromptFile(merged.system_prompt_file, filePath)
+          : merged.system_prompt,
+      } as BotManifestEntry;
+    }),
   };
 }
 
@@ -163,22 +328,38 @@ export function manifestKey(agent: ExistingManifestAgent): string | undefined {
   return typeof metadata.key === "string" ? metadata.key : undefined;
 }
 
-function entryPayload(entry: AgentManifestEntry, existing?: ExistingManifestAgent): Record<string, unknown> {
+function entryPayload(
+  entry: AgentManifestEntry,
+  existing?: ExistingManifestAgent
+): Record<string, unknown> {
   const config = deepMerge(objectRecord(existing?.config), objectRecord(entry.config));
   config._cybara_manifest = { key: entry.key, kind: "agent", version: 1 };
   const payload: Record<string, unknown> = { name: entry.name, config };
-  for (const field of ["type", "model", "provider_id", "provider_pool_id", "fallback_provider_id", "system_prompt", "tools", "memory_enabled"] as const) {
+  for (const field of [
+    "type",
+    "model",
+    "provider_id",
+    "provider_pool_id",
+    "fallback_provider_id",
+    "system_prompt",
+    "tools",
+    "memory_enabled",
+  ] as const) {
     if (entry[field] !== undefined) payload[field] = entry[field];
   }
   return payload;
 }
 
-export function diffAgentManifest(manifest: AgentManifest, existingAgents: ExistingManifestAgent[]): ManifestOperation[] {
+export function diffAgentManifest(
+  manifest: AgentManifest,
+  existingAgents: ExistingManifestAgent[]
+): ManifestOperation[] {
   const managed = new Map<string, ExistingManifestAgent>();
   for (const agent of existingAgents) {
     const key = manifestKey(agent);
     if (!key) continue;
-    if (managed.has(key)) throw new Error("Duplicate managed agent manifest key in database: " + key);
+    if (managed.has(key))
+      throw new Error("Duplicate managed agent manifest key in database: " + key);
     managed.set(key, agent);
   }
   return manifest.agents.map((entry) => {
@@ -186,7 +367,10 @@ export function diffAgentManifest(manifest: AgentManifest, existingAgents: Exist
     if (!existing) return { action: "create", key: entry.key, name: entry.name };
     const desired = entryPayload(entry, existing);
     const changes = Object.entries(desired)
-      .filter(([field, value]) => normalized((existing as unknown as Record<string, unknown>)[field]) !== normalized(value))
+      .filter(
+        ([field, value]) =>
+          normalized((existing as unknown as Record<string, unknown>)[field]) !== normalized(value)
+      )
       .map(([field]) => field);
     return changes.length
       ? { action: "update", key: entry.key, name: entry.name, id: existing.id, changes }
@@ -194,24 +378,127 @@ export function diffAgentManifest(manifest: AgentManifest, existingAgents: Exist
   });
 }
 
-export function buildAgentManifestPayload(entry: AgentManifestEntry, existing?: ExistingManifestAgent): Record<string, unknown> {
+export function buildAgentManifestPayload(
+  entry: AgentManifestEntry,
+  existing?: ExistingManifestAgent
+): Record<string, unknown> {
   return entryPayload(entry, existing);
+}
+
+export function diffBotManifest(
+  manifest: AgentManifest,
+  existingBots: ExistingManifestBot[]
+): ManifestOperation[] {
+  const managed = new Map<string, ExistingManifestBot>();
+  for (const bot of existingBots) {
+    const key = bot.manifest_key || undefined;
+    if (!key) continue;
+    if (managed.has(key)) throw new Error("Duplicate managed bot manifest key in database: " + key);
+    managed.set(key, bot);
+  }
+  return manifest.bots.map((entry) => {
+    const existing = managed.get(entry.key);
+    if (!existing) return { action: "create", key: entry.key, name: entry.name };
+    const desired = buildBotManifestPayload(entry, existing);
+    const current: Record<string, unknown> = {
+      name: existing.name,
+      title: existing.title,
+      description: existing.description,
+      role: existing.role ?? null,
+      hidden: existing.hidden,
+      pinned: existing.pinned,
+      profile_image: existing.profile_image,
+      system_prompt: existing.system_prompt,
+      type: existing.type,
+      model: existing.model,
+      provider_id: existing.provider_id,
+      provider_pool_id: existing.provider_pool_id,
+      fallback_provider_id: existing.fallback_provider_id,
+      memory_enabled: existing.memory_enabled,
+      tools: existing.tools,
+      config: existing.manifest_config ?? {},
+    };
+    const changes = Object.entries(desired)
+      .filter(
+        ([field, value]) =>
+          field !== "manifest_key" && normalized(current[field]) !== normalized(value)
+      )
+      .map(([field]) => field);
+    return changes.length
+      ? { action: "update", key: entry.key, name: entry.name, id: existing.id, changes }
+      : { action: "unchanged", key: entry.key, name: entry.name, id: existing.id };
+  });
+}
+
+export function buildBotManifestPayload(
+  entry: BotManifestEntry,
+  existing?: ExistingManifestBot
+): Record<string, unknown> {
+  const config = deepMerge(existing?.manifest_config ?? {}, objectRecord(entry.config));
+  const payload: Record<string, unknown> = {
+    name: entry.name,
+    manifest_key: entry.key,
+    config,
+  };
+  for (const field of [
+    "title",
+    "description",
+    "role",
+    "hidden",
+    "pinned",
+    "profile_image",
+    "type",
+    "model",
+    "provider_id",
+    "provider_pool_id",
+    "fallback_provider_id",
+    "system_prompt",
+    "tools",
+    "memory_enabled",
+  ] as const) {
+    if (entry[field] !== undefined) payload[field] = entry[field];
+  }
+  return payload;
 }
 
 function redactSecrets(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redactSecrets);
   if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value as Record<string, unknown>)
-    .filter(([key]) => !/(api.?key|access.?token|refresh.?token|secret|password|credential|authorization|private.?key|mnemonic|seed.?phrase)/i.test(key))
-    .map(([key, item]) => [key, redactSecrets(item)]));
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter(
+        ([key]) =>
+          !/(api.?key|access.?token|refresh.?token|secret|password|credential|authorization|private.?key|mnemonic|seed.?phrase)/i.test(
+            key
+          )
+      )
+      .map(([key, item]) => [key, redactSecrets(item)])
+  );
 }
 
-export function exportAgentManifest(agents: ExistingManifestAgent[]): AgentManifest {
+export function exportAgentManifest(
+  agents: ExistingManifestAgent[],
+  bots: ExistingManifestBot[] = [],
+  settings?: {
+    tool_profiles?: AgentManifest["tool_profiles"];
+    bot_roles?: AgentManifest["bot_roles"];
+  }
+): AgentManifest {
   const regularAgents = agents.filter((agent) => !objectRecord(agent.config).bot_mode);
   return {
     version: 1,
+    ...(settings?.tool_profiles ? { tool_profiles: settings.tool_profiles } : {}),
+    ...(settings?.bot_roles ? { bot_roles: settings.bot_roles } : {}),
     agents: regularAgents.map((agent) => {
-      const key = manifestKey(agent) || (agent.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "agent") + "-" + agent.id.slice(0, 8);
+      const key =
+        manifestKey(agent) ||
+        (agent.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 60) || "agent") +
+          "-" +
+          agent.id.slice(0, 8);
       const config = redactSecrets(objectRecord(agent.config)) as Record<string, unknown>;
       delete config._cybara_manifest;
       const entry: AgentManifestEntry = {
@@ -225,6 +512,36 @@ export function exportAgentManifest(agents: ExistingManifestAgent[]): AgentManif
         ...(agent.provider_pool_id ? { provider_pool_id: agent.provider_pool_id } : {}),
         ...(agent.fallback_provider_id ? { fallback_provider_id: agent.fallback_provider_id } : {}),
         ...(agent.tools ? { tools: agent.tools } : {}),
+      };
+      return entry;
+    }),
+    bots: bots.map((bot) => {
+      const key =
+        bot.manifest_key ||
+        (bot.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 60) || "bot") +
+          "-" +
+          bot.id.slice(0, 8);
+      const entry: BotManifestEntry = {
+        key,
+        name: bot.name,
+        title: bot.title,
+        description: bot.description,
+        role: bot.role ?? null,
+        hidden: bot.hidden,
+        pinned: bot.pinned,
+        memory_enabled: bot.memory_enabled,
+        ...(bot.system_prompt ? { system_prompt: bot.system_prompt } : {}),
+        config: redactSecrets(bot.manifest_config ?? {}) as Record<string, unknown>,
+        ...(bot.type ? { type: bot.type as BotManifestEntry["type"] } : {}),
+        ...(bot.model ? { model: bot.model } : {}),
+        ...(bot.provider_id ? { provider_id: bot.provider_id } : {}),
+        ...(bot.provider_pool_id ? { provider_pool_id: bot.provider_pool_id } : {}),
+        ...(bot.fallback_provider_id ? { fallback_provider_id: bot.fallback_provider_id } : {}),
+        ...(bot.tools ? { tools: bot.tools } : {}),
       };
       return entry;
     }),

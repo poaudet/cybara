@@ -37,7 +37,7 @@ import { resolveBotBaseAgentId, selectableBotBaseAgents } from "./botAgentSelect
 import { buildFreshChatPath, buildSessionChatPath } from "./chatRoute";
 import { RoomCreateModal } from "./RoomCreateModal";
 import { useSessions } from "@/hooks/useChat";
-import { BOT_ROLE_LIST, type BotRoleId, botRolePreset } from "../../../../shared/bot-roles";
+import { BOT_ROLE_LIST, botRolePreset } from "../../../../shared/bot-roles";
 import { isRoomSessionId, ROOM_MODE_LABELS } from "../../../../shared/room-mode";
 import { buildMultiChatPath, MULTI_CHAT_MAX_PANES } from "./multiChatLayout";
 import {
@@ -109,11 +109,24 @@ export function BotSidebar({
   const [roomOpen, setRoomOpen] = useState(false);
   const [deletingRoomId, setDeletingRoomId] = useState<string | null>(null);
   const deleteRoom = useDeleteSession();
-  const [role, setRole] = useState<BotRoleId | "">("");
+  const [role, setRole] = useState<string>("");
   const [teamBotIds, setTeamBotIds] = useState<string[]>([]);
   const deferredQuery = useDeferredValue(query);
   const botsRefreshTimerRef = useRef<number | null>(null);
   const activeIds = useMemo(() => new Set(activeSessionIds), [activeSessionIds]);
+  const rolesQuery = useQuery({
+    queryKey: ["bot-roles"],
+    queryFn: async () => {
+      const response = await botsApi.roles();
+      if (!response.success || !response.data)
+        throw new Error(extractApiError(response, "Could not load bot roles"));
+      return response.data.roles;
+    },
+    staleTime: 60_000,
+  });
+  const availableRoles = rolesQuery.data ?? BOT_ROLE_LIST;
+  const rolePreset = (id: string) =>
+    availableRoles.find((item) => item.id === id) ?? botRolePreset(id);
   const botsQuery = useQuery({
     queryKey: ["bots"],
     queryFn: async () => {
@@ -773,23 +786,23 @@ export function BotSidebar({
             label={t("bots.role")}
             value={role}
             onChange={(value) => {
-              const nextRole = value as BotRoleId | "";
-              const preset = botRolePreset(nextRole);
+              const nextRole = value;
+              const preset = rolePreset(nextRole);
               setRole(nextRole);
-              if (preset && (!title.trim() || title === botRolePreset(role)?.title)) {
+              if (preset && (!title.trim() || title === rolePreset(role)?.title)) {
                 setTitle(preset.title);
               }
               if (
                 preset &&
-                (!description.trim() || description === botRolePreset(role)?.description)
+                (!description.trim() || description === rolePreset(role)?.description)
               ) {
                 setDescription(preset.description);
               }
             }}
-            helperText={botRolePreset(role)?.focus || t("bots.roleHelp")}
+            helperText={rolePreset(role)?.focus || t("bots.roleHelp")}
           >
             <option value="">{t("bots.roleCustom")}</option>
-            {BOT_ROLE_LIST.map((preset) => (
+            {availableRoles.map((preset) => (
               <option key={preset.id} value={preset.id}>
                 {preset.title}
               </option>

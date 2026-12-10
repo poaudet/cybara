@@ -1442,6 +1442,8 @@ class AgentManager extends AgentProviderRuntime {
           : undefined,
       allowedToolNames: toolPolicy.allowedToolNames,
       allowDynamicTools: toolPolicy.allowDynamicTools,
+      allowMcpTools: toolPolicy.allowMcpTools,
+      allowSkills: toolPolicy.allowSkills,
       abortSignal: options?.abortSignal,
       modelParamsOverride: options?.modelParamsOverride,
       useModelRouter: options?.useModelRouter === true,

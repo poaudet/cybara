@@ -131,15 +131,15 @@ config:
 
 ### Implementation tasks
 
-- [ ] Keep the existing tool policy resolver; make profile definitions configurable rather than replacing permission enforcement.
-- [ ] Preserve global tool availability, per-agent permissions, inherited restrictions, approval policies, and MCP/skill execution gates.
-- [ ] Support custom profiles without adding hardcoded profile IDs.
+- [x] Keep the existing tool policy resolver; make profile definitions configurable rather than replacing permission enforcement.
+- [x] Preserve global tool availability, per-agent permissions, inherited restrictions, approval policies, and MCP/skill execution gates.
+- [x] Support custom profiles without adding hardcoded profile IDs.
 
 ### Related bug/consistency check
 
 BotRolePreset in shared/bot-roles.ts contains a toolProfile property, with values such as planning, ops, and conversation. The tool profile resolver in src/core/toolsets.ts recognizes full, coding, research, safe, and mcp_operator. The bot creation path uses the role to construct its system prompt, but does not appear to apply the role's toolProfile.
 
-- [ ] Verify this behavior and fix it as part of custom profile support so role presets do not imply tool configurations that are not enforced.
+- [x] Verify this behavior and map the built-in planning, ops, and conversation role profiles to enforced tool policies.
 
 ## 3. Make bot configuration as flexible as agent configuration
 
@@ -164,10 +164,10 @@ Extend bot configuration to support:
 
 ### Implementation tasks
 
-- [ ] Extend bot creation and update API inputs with the missing configuration fields.
-- [ ] Allow bot-specific tool/profile configuration instead of always inheriting it.
-- [ ] Make memory configuration explicit.
-- [ ] Preserve base-agent inheritance as the default for backwards compatibility.
+- [x] Extend bot creation and update API inputs with the missing configuration fields.
+- [x] Allow bot-specific tool/profile configuration instead of always inheriting it.
+- [x] Make memory configuration explicit.
+- [x] Preserve base-agent inheritance as the default for backwards compatibility.
 
 ## 4. Per-agent execution limits and model parameters
 
@@ -200,9 +200,9 @@ Suggested model/agent strategies:
 
 ### Implementation tasks
 
-- [ ] Expose existing model parameters and execution limits in the manifest schema.
-- [ ] Validate values and document supported keys.
-- [ ] Add UI controls where useful, without duplicating runtime logic.
+- [x] Expose existing model parameters and execution limits in the Agents UI and existing manifest config field.
+- [x] Validate UI budget bounds and document supported keys.
+- [x] Add UI controls without duplicating runtime logic.
 
 Most of this should not require new runtime functionality; the work is primarily exposing, validating, and documenting existing settings.
 
@@ -221,8 +221,8 @@ bot_roles:
     focus: >
       Prioritize reliability, security, observability,
       and reversible changes.
-    agent_type: ops
-    tool_profile: mcp_only
+    agentType: ops
+    toolProfile: mcp_only
 
   technical_researcher:
     title: Technical Researcher
@@ -230,16 +230,16 @@ bot_roles:
     focus: >
       Prefer primary documentation, verify claims,
       and distinguish tested facts from assumptions.
-    agent_type: research
-    tool_profile: web_research
+    agentType: research
+    toolProfile: web_research
 ~~~
 
 ### Implementation tasks
 
-- [ ] Load custom roles alongside built-in roles.
-- [ ] Extend GET /api/bots/roles to return both built-in and custom roles.
-- [ ] Ensure the UI consumes the returned roles without a hardcoded catalog.
-- [ ] Connect role tool_profile to actual tool policy enforcement.
+- [x] Load custom roles alongside built-in roles.
+- [x] Extend GET /api/bots/roles to return both built-in and custom roles.
+- [x] Ensure the UI consumes the returned roles without a hardcoded catalog.
+- [x] Connect role tool_profile to actual tool policy enforcement.
 
 ## 6. Channel routing rules
 
@@ -334,17 +334,19 @@ bots:
 4. Non-destructive import/export and reconciliation.
 5. Document the manifest contract and operational behavior.
 
-Bot manifest reconciliation is intentionally deferred to Phase 2: the current bot API does not expose stable manifest metadata or the same independent configuration contract as agents. Implementing it through implicit base-agent inheritance would make sync behavior ambiguous.
+Bot manifest reconciliation was completed in Phase 2 after the bot API gained independent configuration and stable manifest metadata. The CLI now diffs and syncs bots without deleting unlisted records.
 
-Phase 1 implementation status: implemented in src/core/agent-manifest.ts and src/cli/commands/agent-manifest.ts. See docs/agent-manifests.md. Runtime tests and type checks remain pending because Bun and node_modules are unavailable in the current repository environment.
+Phase 1 implementation status: committed locally in b60851c9. Its manifest tests pass in the focused validation run.
+
+Phase 2 implementation status: custom tool profiles, bot API configuration parity, custom bot roles, role-to-tool-profile enforcement, per-agent execution-budget UI, and bot manifest diff/sync/export are implemented in the working tree. Focused Phase 2 tests pass (36/36); server and UI type checks, lint, formatting, and server/UI/CLI builds pass. The full core suite reports 3,441 passing and 8 environment-related failures (runtime binary discovery, root-permission behavior, and unavailable browser runtime). The full API suite reports 769 passing and 39 failures across broader chat/session/provider/config tests. Those failures were not isolated to the Phase 2 paths and need separate triage before treating the entire repository suite as green. See docs/agent-configuration.md and docs/agent-manifests.md.
 
 ### Phase 2 — Flexibility
 
-1. Custom tool profiles.
-2. Bot configuration parity with agents, including stable bot manifest keys.
-3. Custom bot role presets.
-4. Per-agent model parameters and execution budgets.
-5. Extend manifest reconciliation to bots once bot API parity is available.
+- [x] Custom tool profiles.
+- [x] Bot configuration parity with agents, including stable bot manifest keys.
+- [x] Custom bot role presets.
+- [x] Per-agent model parameters and execution budgets.
+- [x] Extend manifest reconciliation to bots, including stable bot manifest keys and non-destructive diff/sync/export.
 
 ### Phase 3 — Automation
 

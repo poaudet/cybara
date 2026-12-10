@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { agentManager } from "../../src/core/agent";
 import type { Agent } from "../../src/core/database";
 import { providerManager } from "../../src/core/providers";
+import { config } from "../../src/core/config";
 import { handleExecuteCode } from "../../src/core/tools/handlers/execute-code";
 import {
   handleToolCall,
@@ -117,6 +118,88 @@ describe("agent toolsets", () => {
     expect(codingAutomation.allowedToolNames).toContain("kanban_show");
   });
 
+  test("loads custom tool profiles without bypassing explicit and inherited restrictions", () => {
+    const previous = config.get("tool_profiles");
+    config.set("tool_profiles", {
+      mcp_only: {
+        toolsets: ["discovery"],
+        mcp: { enabled: true },
+        skills: { enabled: false },
+      },
+      web_reader: {
+        toolsets: ["web", "files"],
+        tools: { deny: ["web_search"] },
+        mcp: { enabled: false },
+        skills: { enabled: true },
+      },
+    });
+    try {
+      const mcp = resolveAgentToolPolicy(agent({ config: { tool_profile: "mcp_only" } }));
+      expect(mcp.valid).toBe(true);
+      expect(mcp.allowedToolNames).toContain("tool_search");
+      expect(mcp.allowMcpTools).toBe(true);
+      expect(mcp.allowSkills).toBe(false);
+
+      const explicitlyRestricted = resolveAgentToolPolicy(
+        agent({
+          tools: [{ name: "read" }],
+          config: { tool_profile: "mcp_only" },
+        })
+      );
+      expect(explicitlyRestricted.allowMcpTools).toBe(false);
+      const explicitlyEnabled = resolveAgentToolPolicy(
+        agent({
+          tools: [{ name: "read" }],
+          config: { tool_profile: "mcp_only", allow_dynamic_tools: true },
+        })
+      );
+      expect(explicitlyEnabled.allowMcpTools).toBe(true);
+
+      const web = resolveAgentToolPolicy(agent({ config: { tool_profile: "web_reader" } }));
+      expect(web.valid).toBe(true);
+      expect(web.allowedToolNames).toContain("read");
+      expect(web.allowedToolNames).not.toContain("web_search");
+      expect(web.allowMcpTools).toBe(false);
+      expect(web.allowSkills).toBe(true);
+
+      const inherited = resolveAgentToolPolicy(agent({ config: { tool_profile: "mcp_only" } }), [
+        "tool_search",
+      ]);
+      expect(inherited.allowedToolNames).toEqual(["tool_search"]);
+    } finally {
+      if (previous === undefined) config.set("tool_profiles", {});
+      else config.set("tool_profiles", previous);
+    }
+  });
+
+  test("supports built-in bot role profile aliases", () => {
+    expect(resolveAgentToolPolicy(agent({ config: { tool_profile: "planning" } })).valid).toBe(
+      true
+    );
+    expect(
+      resolveAgentToolPolicy(agent({ config: { tool_profile: "ops" } })).allowedToolNames
+    ).toContain("exec");
+    expect(
+      resolveAgentToolPolicy(agent({ config: { tool_profile: "conversation" } })).allowedToolNames
+    ).not.toContain("write");
+  });
+
+  test("provides a strict MCP operator profile", () => {
+    const policy = resolveAgentToolPolicy(
+      agent({ tools: [{ name: "write" }], config: { tool_profile: "mcp_operator" } })
+    );
+    expect(policy.valid).toBe(true);
+    expect(policy.allowedToolNames.sort()).toEqual(["tool_call", "tool_describe", "tool_search"]);
+    expect(policy.offeredTools.map((tool) => tool.name).sort()).toEqual([
+      "tool_call",
+      "tool_describe",
+      "tool_search",
+    ]);
+    expect(policy.allowDynamicTools).toBe(true);
+    expect(policy.allowMcpTools).toBe(true);
+    expect(policy.allowSkills).toBe(false);
+  });
+
   test("keeps the safe profile read only", () => {
     const policy = resolveAgentToolPolicy(agent({ config: { tool_profile: "safe" } }));
     expect(policy.allowedToolNames).toContain("read");
@@ -186,6 +269,21 @@ describe("toolset execution boundaries", () => {
     await expect(handleToolCall({ name: "wallet", arguments: {} }, context)).rejects.toThrow(
       "not enabled for this agent"
     );
+  });
+
+  test("MCP operator cannot discover or invoke skills", async () => {
+    const mcpContext = {
+      agentId: "mcp-operator",
+      allowedToolNames: ["tool_search", "tool_describe", "tool_call"],
+      allowDynamicTools: true,
+      allowMcpTools: true,
+      allowSkills: false,
+    };
+    const skillDescription = await handleToolDescribe({ name: "skill__not-available" }, mcpContext);
+    expect(skillDescription.found).toBe(false);
+    await expect(
+      handleToolCall({ name: "skill__not-available", arguments: {} }, mcpContext)
+    ).rejects.toThrow("not enabled for this agent");
   });
 
   test("does not expose blocked tools through execute_code", async () => {
