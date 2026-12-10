@@ -26,6 +26,7 @@ import { rawUpdate } from "./commands/update";
 import { rawDoctor } from "./commands/doctor";
 import { runEvalCommand } from "./commands/evals";
 import { runSystemBackupCommand } from "./commands/system-backup";
+import { runAgentManifestCommand } from "./commands/agent-manifest";
 import { runTelemetryCommand } from "./commands/telemetry";
 import { runPermissionsCommand } from "./commands/permissions";
 import { runIdeCommand } from "./commands/ide";
@@ -1213,7 +1214,11 @@ async function main() {
       await runEvalCommand(args.slice(1), fetchAPI);
       break;
     case "agents":
-      await rawAgents();
+      if (args[1]) {
+        await runAgentManifestCommand(args.slice(1), { fetchAPI });
+      } else {
+        await rawAgents();
+      }
       break;
     case "tasks":
       await rawTasks();

@@ -47,6 +47,10 @@ export function rawHelp(version: string, apiBase: string): void {
   console.log("    metrics             Usage summary");
   console.log("    metrics analysis    Advanced token analysis");
   console.log("  agents      List configured agents");
+  console.log("    agents validate [--file PATH]     Validate an agent manifest");
+  console.log("    agents diff [--file PATH]         Preview manifest changes");
+  console.log("    agents sync --apply [--file PATH] Reconcile managed agents");
+  console.log("    agents export [--file PATH]       Export agents to a manifest");
   console.log("  config      Config commands");
   console.log("    config            Show all config");
   console.log("    config accessibility          Show shared accessibility settings");
