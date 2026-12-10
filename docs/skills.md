@@ -205,3 +205,15 @@ API:
 ```
 GET /api/skills/registry/search?q=git&registry=all
 ```
+
+## Cybara Configuration Skill Suite
+
+The repository includes focused skills for agent-driven configuration:
+
+- `skills/cybara-configuration` — orchestration workflow and safety boundaries.
+- `skills/cybara-agent-manifests` — agents, bots, templates, tool profiles, and roles.
+- `skills/cybara-channel-routing` — channel metadata and ordered routing rules.
+- `skills/cybara-routines` — scheduled routines and task lifecycle.
+- `skills/cybara-runtime-settings` — global runtime settings and security policy.
+
+See `docs/cybara-configuration-skills.md` for the design and source-of-truth boundaries. The suite uses the manifest CLI and authenticated APIs, not direct database writes.
