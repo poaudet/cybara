@@ -313,7 +313,7 @@ export async function handleSessionsSpawn(
     ],
     createdAt: new Date().toISOString(),
     workspaceDir: requestedWorkspaceDir,
-    allowedToolNames: context?.allowedToolNames,
+    allowedToolNames: context?.allowedToolNames ?? [],
   };
 
   sessions.set(childSessionKey, session);

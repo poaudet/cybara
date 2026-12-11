@@ -3,7 +3,7 @@ import { config as platformConfig } from "./config";
 import { isLegacyBuiltinSnapshot, normalizeExplicitAgentTools } from "./agent-tool-normalization";
 import { resolveAgentToolSelection } from "./agent-tool-selection";
 import type { Agent, ToolDefinition } from "./database";
-import { getToolSchemasForLLM, isToolEnabledForAgent } from "./tools/registry";
+import { getToolSchemasForLLM, isToolEnabledForAgent, toolSchemas } from "./tools/registry";
 
 export const TOOL_PROFILE_IDS = [
   "full",
@@ -261,6 +261,8 @@ function customToolProfile(value: unknown): CustomToolProfile | null {
     return null;
   const allow = tools.allow as string[] | undefined;
   const deny = tools.deny as string[] | undefined;
+  if ([...(allow ?? []), ...(deny ?? [])].some((name) => !Object.hasOwn(toolSchemas, name)))
+    return null;
   const mcp =
     raw.mcp && typeof raw.mcp === "object" && !Array.isArray(raw.mcp)
       ? (raw.mcp as Record<string, unknown>)
@@ -393,6 +395,12 @@ export function resolveAgentToolPolicy(
     selection.kind === "explicit" &&
     selection.tools.length > 0 &&
     !isLegacyBuiltinSnapshot(selection.tools);
+  if (explicitSelection) {
+    const unknown = normalizeExplicitAgentTools(selection.tools)
+      .map((tool) => tool.name)
+      .find((name) => !Object.hasOwn(toolSchemas, name));
+    if (unknown) return invalidPolicy("unknown tool name: " + unknown);
+  }
   const baseToolsets = customProfile
     ? customProfile.toolsets
     : profileToolsets[profile as ToolProfileId];
@@ -437,6 +445,10 @@ export function resolveAgentToolPolicy(
   }
   const allow = stringList(policy.allow);
   const deny = stringList(policy.deny);
+  const unknownPolicyTool = [...(allow ?? []), ...(deny ?? [])].find(
+    (name) => !Object.hasOwn(toolSchemas, name)
+  );
+  if (unknownPolicyTool) return invalidPolicy("unknown tool name: " + unknownPolicyTool);
   if (allow && allow.length === 0 && Array.isArray(policy.allow) && policy.allow.length > 0) {
     return invalidPolicy("invalid tool allow list");
   }

@@ -306,12 +306,30 @@ const READABLE_IMAGE_PATTERN = /\.(png|jpe?g|gif|webp|heic|heif)$/i;
 export const SENSITIVE_READ_DENIAL =
   "Refused: reading this path is blocked — it points at a sensitive credential or key file. If this is intended, allow sensitive file reads under Settings → Safety → Sensitive file access.";
 
+const CYBARA_PRIVATE_CONFIG_FILENAME_PATTERNS: readonly RegExp[] = [
+  /^api[_-]?key$/i,
+  /(?:secret|token|credential)/i,
+  /\.(?:key|pem)$/i,
+];
+
+function isReadableAgentConfigPath(candidate: string): boolean {
+  if (!isUnderCybaraDir(candidate, "agents")) return false;
+  if (isUnderCybaraDir(candidate, "secure") || isUnderCybaraDir(candidate, "data")) return false;
+  const basename = basenameOf(candidate);
+  return (
+    !matchesDenyPattern(candidate) &&
+    !CYBARA_PRIVATE_CONFIG_FILENAME_PATTERNS.some((pattern) => pattern.test(basename))
+  );
+}
+
 function permittedBySensitiveReadMode(
   candidates: string[],
   mode: SensitiveReadMode | undefined
 ): boolean {
   if (!mode || mode === "blocked") return false;
-  if (candidates.some((candidate) => isUnderCybaraDir(candidate))) return false;
+  if (candidates.some((candidate) => isUnderCybaraDir(candidate))) {
+    return mode === "all" && candidates.every(isReadableAgentConfigPath);
+  }
   if (mode === "all") return true;
   return candidates.every((candidate) => isEnvFile(candidate));
 }

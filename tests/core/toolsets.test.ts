@@ -138,6 +138,10 @@ describe("agent toolsets", () => {
         mcp: { enabled: false },
         skills: { enabled: true },
       },
+      invalid_tool_name: {
+        toolsets: ["files"],
+        tools: { allow: ["not_registered_tool"] },
+      },
     });
     try {
       const mcp = resolveAgentToolPolicy(agent({ config: { tool_profile: "mcp_only" } }));
@@ -160,6 +164,10 @@ describe("agent toolsets", () => {
         })
       );
       expect(explicitlyEnabled.allowMcpTools).toBe(true);
+
+      expect(
+        resolveAgentToolPolicy(agent({ config: { tool_profile: "invalid_tool_name" } })).valid
+      ).toBe(false);
 
       const web = resolveAgentToolPolicy(agent({ config: { tool_profile: "web_reader" } }));
       expect(web.valid).toBe(true);
@@ -345,6 +353,14 @@ describe("agent toolsets", () => {
   });
 
   test("fails closed for malformed profiles and toolsets", () => {
+    expect(
+      resolveAgentToolPolicy(agent({ tools: [{ name: "not_registered_tool" }] })).valid
+    ).toBe(false);
+    expect(
+      resolveAgentToolPolicy(
+        agent({ config: { tool_profile: "full", tool_policy: { allow: ["not_registered_tool"] } } })
+      ).valid
+    ).toBe(false);
     expect(
       resolveAgentToolPolicy(agent({ config: { tool_profile: "unknown" } })).allowedToolNames
     ).toEqual([]);

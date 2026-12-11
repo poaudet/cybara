@@ -78,6 +78,12 @@ describe("checkWritePath", () => {
     expect(assertReadablePath(envPath, { sensitiveReads: "all" })).toBe(envPath);
     const secureKey = join(homedir(), ".cybara", "secure", "storage.key");
     expect(() => assertReadablePath(secureKey, { sensitiveReads: "all" })).toThrow("Refused");
+    const agentManifest = join(cybaraDir, "agents", "manifest.yaml");
+    expect(assertReadablePath(agentManifest, { sensitiveReads: "all" })).toBe(
+      agentManifest.replace(/\\/g, "/")
+    );
+    const agentApiKey = join(cybaraDir, "agents", "api_key");
+    expect(() => assertReadablePath(agentApiKey, { sensitiveReads: "all" })).toThrow("Refused");
     const configuredSecureKey = join(cybaraDir, "secure", "storage.key");
     expect(() => assertReadablePath(configuredSecureKey, { sensitiveReads: "all" })).toThrow(
       "Refused"
