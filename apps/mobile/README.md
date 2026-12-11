@@ -73,14 +73,7 @@ include:
 
 ## Release CI
 
-The GitHub release workflow builds mobile Expo update bundles for both iOS and Android and attaches them to the release as `cybara-mobile-expo-<tag>.tar.gz`.
-
-Tagged releases also run best-effort native store builds:
-
-- Android: `expo prebuild --platform android --no-install`, then Gradle. Without signing secrets it produces an installable debug APK. With `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`, it also builds a signed AAB/APK. With `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`, the signed AAB is uploaded to the Google Play internal track.
-- iOS: `expo prebuild --platform ios --no-install`, `pod install --repo-update`, then Xcode archive. Without Apple signing secrets it produces an unsigned inspection IPA. With `APPLE_CERTIFICATE_BASE64`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_PROVISIONING_PROFILE_BASE64`, and `APPLE_TEAM_ID`, it builds a signed App Store IPA for bundle id `com.ck.cybara`. With `ASC_API_KEY_BASE64`, `ASC_API_KEY_ID`, and `ASC_API_ISSUER_ID`, it retries transient App Store Connect/TestFlight upload failures and uploads the signed IPA to TestFlight when Apple's service accepts it. If Apple returns repeated server-side 5xx errors, the job keeps the signed IPA attached to the GitHub release for a manual retry.
-
-Expo/React Native release jobs use Bun for package scripts, plus a real Node runtime where Expo, CocoaPods, and Gradle tooling require one on `PATH`.
+Automated CI runs the core server and web quality checks only. Mobile Expo exports, native Android/iOS builds, and store uploads are not part of the current release workflow. The app remains buildable locally using the development commands above.
 
 ## Push Notification Builds
 

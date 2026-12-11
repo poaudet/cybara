@@ -271,33 +271,13 @@ The desktop client uses the same configuration as the CLI/web:
 
 ## Release Workflow Notes
 
-Desktop auto-updates require signing keys in GitHub Actions:
+Automated release CI currently publishes Linux CLI release assets and a multi-architecture Docker image. Tauri desktop and native macOS release artifacts are not built or signed by the automated workflow.
 
-- `TAURI_SIGNING_PUBLIC_KEY`
-- `TAURI_SIGNING_PRIVATE_KEY`
-- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
-
-The release workflow generates `src-tauri/tauri.release.conf.json`, enables updater artifacts, signs the updater bundle, and uploads `latest.json` to the tagged GitHub release.
-
-The committed Tauri configuration contains a valid development-only updater public key with no endpoints. Release preparation rejects that key and requires the established production public/private keypair from GitHub Actions secrets.
-
-The final publish job refuses to flip a release from draft to published unless `latest.json` is present and passes `scripts/verify-tauri-updater-manifest.ts`. If the signing secrets are missing, `tauri-action` can skip `latest.json`, so the workflow fails loudly with a maintainer-actionable message instead of shipping a desktop app whose in-app updater 404s forever.
+The Tauri updater still requires a separately produced release with the configured signing keypair and a valid `latest.json` manifest. Local development and packaging commands remain available.
 
 ### CLI updater integrity
 
-The compiled CLI binaries published by `release.yml` ship with per-asset `<asset>.sha256` sidecars (plus a combined `checksums.txt`). The `cybara update` command and `install.sh` both fetch the matching sidecar and verify the SHA256 of the downloaded binary before installing it. If no sidecar exists, `cybara update` aborts unless run with `--force`, and `install.sh` warns. This protects the `curl | bash` install path against a tampered or CDN-poisoned asset.
-
-The same workflow also packages native SwiftUI macOS `.app` bundles and uploads zip + `.sha256` artifacts. If Apple signing/notary secrets are configured, those native bundles are also codesigned and notarized before upload.
-
-Optional native macOS signing/notary secrets:
-
-- `MACOS_CERTIFICATE`
-- `MACOS_CERTIFICATE_PASSWORD`
-- `MACOS_SIGN_IDENTITY`
-- `MACOS_KEYCHAIN_PASSWORD`
-- `MACOS_NOTARY_API_KEY`
-- `MACOS_NOTARY_API_KEY_ID`
-- `MACOS_NOTARY_API_ISSUER_ID`
+Linux CLI binaries attached to draft GitHub Releases include per-asset `<asset>.sha256` sidecars and a combined `checksums.txt`. Publish the draft release to make those assets available to the installer and `cybara update` command.
 
 ## Troubleshooting
 

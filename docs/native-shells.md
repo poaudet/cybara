@@ -35,25 +35,9 @@ Pure logic (`SidecarCore`, `UpdateCore`) is covered by an XCTest target:
 swift test --package-path apps/macos/Cybara
 ```
 
-### Release signing (CI)
+### Release automation
 
-The `build-native-macos` job in [.github/workflows/release.yml](../.github/workflows/release.yml)
-builds, signs, and notarizes the app on `macos-26`. It is best-effort and gated on
-these GitHub Actions secrets — if they're absent it still produces an unsigned build.
-The current release matrix packages arm64:
-
-| Secret | Purpose |
-| --- | --- |
-| `MACOS_CERTIFICATE` | base64 of the Developer ID Application `.p12` |
-| `MACOS_CERTIFICATE_PASSWORD` | password for that `.p12` |
-| `MACOS_SIGN_IDENTITY` | identity string, e.g. `Developer ID Application: Name (TEAMID)` |
-| `MACOS_KEYCHAIN_PASSWORD` | password for the ephemeral CI keychain |
-| `MACOS_NOTARY_API_KEY` | base64 of the App Store Connect API key `.p8` |
-| `MACOS_NOTARY_API_KEY_ID` | App Store Connect key ID |
-| `MACOS_NOTARY_API_ISSUER_ID` | App Store Connect issuer ID |
-
-Locally, packaging signs when `CYBARA_MACOS_SIGN_IDENTITY` is set and notarizes when
-`CYBARA_MACOS_NOTARY_KEYCHAIN_PROFILE` (a `notarytool store-credentials` profile) is also set.
+Native macOS packaging, signing, and notarization are not part of the automated CI workflow. The local build and signing commands above remain available for maintainers who need to produce a native app bundle.
 
 ## Mobile: iOS + Android
 
