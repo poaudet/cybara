@@ -36,6 +36,8 @@ Use --file PATH with any command. Sync is a preview unless --apply is present. E
         toolsets: [discovery]
         mcp:
           enabled: true
+          allow: [web-crawler, research-tools]
+          deny: []
         skills:
           enabled: false
 

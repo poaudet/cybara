@@ -203,6 +203,8 @@ interface AgentExecutionOptions {
   }>;
   useModelRouter?: boolean;
   allowedToolNames?: string[];
+  allowedMcpServerIds?: string[];
+  deniedMcpServerIds?: string[];
   useMemory?: boolean;
   modelParamsOverride?: Record<string, unknown>;
   maxToolCalls?: number;
@@ -1442,7 +1444,12 @@ class AgentManager extends AgentProviderRuntime {
 
   private buildToolExecutionContext(agent: Agent, options?: AgentExecutionOptions): ToolContext {
     const permissions = this.getAgentToolPermissions(agent);
-    const toolPolicy = resolveAgentToolPolicy(agent, options?.allowedToolNames);
+    const toolPolicy = resolveAgentToolPolicy(
+      agent,
+      options?.allowedToolNames,
+      options?.allowedMcpServerIds,
+      options?.deniedMcpServerIds
+    );
     const workspaceDir = options?.workspaceDir?.trim() || config.getDefaultWorkspaceDir();
     return {
       agentId: agent.id,
@@ -1460,6 +1467,8 @@ class AgentManager extends AgentProviderRuntime {
       allowedToolNames: toolPolicy.allowedToolNames,
       allowDynamicTools: toolPolicy.allowDynamicTools,
       allowMcpTools: toolPolicy.allowMcpTools,
+      allowedMcpServerIds: toolPolicy.allowedMcpServerIds,
+      deniedMcpServerIds: toolPolicy.deniedMcpServerIds,
       allowSkills: toolPolicy.allowSkills,
       skillsEnabled: toolPolicy.skillsEnabled,
       allowedSkillNames: toolPolicy.allowedSkillNames,

@@ -1,6 +1,7 @@
 import { executeTool, toolSchemas } from "./index";
 import { getToolSchemasForLLM, type ToolContext } from "../index";
 import { mcpManager } from "../../mcp";
+import { isMcpServerAllowed } from "../../mcp-tool-policy";
 import { executeSkill, filterSkillsByPolicy, loadEligibleSkills } from "../../skills/index";
 
 export interface InventoryEntry {
@@ -32,10 +33,8 @@ export async function buildToolInventory(context?: ToolContext): Promise<Invento
   }
 
   try {
-    if (context?.allowDynamicTools === false || context?.allowMcpTools === false) {
-      throw new Error("disabled");
-    }
     for (const tool of mcpManager.getAllTools()) {
+      if (!isMcpServerAllowed(context, tool.serverId)) continue;
       entries.push({
         name: `${tool.serverId}__${tool.name}`,
         description: tool.description || `MCP tool from ${tool.serverName}`,
@@ -130,11 +129,7 @@ export async function handleToolDescribe(
     };
   }
 
-  if (
-    name.includes("__") &&
-    context?.allowDynamicTools !== false &&
-    context?.allowMcpTools !== false
-  ) {
+  if (name.includes("__") && isMcpServerAllowed(context, name.split("__", 2)[0] ?? "")) {
     const [serverId, toolName] = name.split("__", 2);
     const status = mcpManager.getStatus(serverId);
     const tool = status?.tools.find((t) => t.name === toolName);
@@ -202,7 +197,7 @@ export async function handleToolCall(
   }
 
   if (name.includes("__")) {
-    if (context?.allowDynamicTools === false || context?.allowMcpTools === false) {
+    if (!isMcpServerAllowed(context, name.split("__", 2)[0] ?? "")) {
       throw new Error(`Tool "${name}" is not enabled for this agent.`);
     }
     const [serverId, toolName] = name.split("__", 2);

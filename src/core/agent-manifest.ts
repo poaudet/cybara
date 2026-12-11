@@ -137,7 +137,14 @@ const ToolProfileManifestSchema = z
       })
       .strict()
       .optional(),
-    mcp: z.object({ enabled: z.boolean() }).strict().optional(),
+    mcp: z
+      .object({
+        enabled: z.boolean(),
+        allow: z.array(z.string().trim().min(1)).optional(),
+        deny: z.array(z.string().trim().min(1)).optional(),
+      })
+      .strict()
+      .optional(),
     skills: z
       .object({
         enabled: z.boolean().optional(),

@@ -231,6 +231,8 @@ describe("agent manifest", () => {
         "    toolsets: [discovery]",
         "    mcp:",
         "      enabled: true",
+        "      allow: [web-crawler, research-tools]",
+        "      deny: [legacy-server]",
         "    skills:",
         "      enabled: false",
         "bot_roles:",
@@ -245,7 +247,7 @@ describe("agent manifest", () => {
     );
     expect(manifest.tool_profiles?.mcp_only).toMatchObject({
       toolsets: ["discovery"],
-      mcp: { enabled: true },
+      mcp: { enabled: true, allow: ["web-crawler", "research-tools"], deny: ["legacy-server"] },
       skills: { enabled: false },
     });
     expect(manifest.bot_roles?.homelab_admin).toMatchObject({

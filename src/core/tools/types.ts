@@ -39,6 +39,8 @@ export interface ToolContext {
   allowedToolNames?: string[];
   allowDynamicTools?: boolean;
   allowMcpTools?: boolean;
+  allowedMcpServerIds?: string[];
+  deniedMcpServerIds?: string[];
   allowSkills?: boolean;
   skillsEnabled?: boolean;
   allowedSkillNames?: string[];
