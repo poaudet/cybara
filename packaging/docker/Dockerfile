@@ -2,7 +2,12 @@ FROM alpine:3.22
 
 ARG TARGETARCH
 
-COPY --chmod=755 bin/cybara-linux-${TARGETARCH} /usr/local/bin/cybara
+COPY bin/ /tmp/cybara-bin/
+RUN case "$TARGETARCH" in \
+      amd64) cli_arch=x64 ;; \
+      arm64) cli_arch=arm64 ;; \
+      *) echo "Unsupported target architecture: $TARGETARCH" >&2; exit 1 ;; \
+    esac && install -m 755 "/tmp/cybara-bin/cybara-linux-$cli_arch" /usr/local/bin/cybara && rm -r /tmp/cybara-bin
 
 RUN apk add --no-cache ca-certificates curl git
 

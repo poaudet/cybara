@@ -226,6 +226,15 @@ describe("app release surface wiring", () => {
     expect(sidecarBuilder).toContain("for (const pkg of PLAYWRIGHT_RUNTIME_PACKAGES)");
   });
 
+  test("Docker CLI image maps BuildKit architectures to release artifact names", () => {
+    const dockerfile = read("packaging/docker/Dockerfile");
+
+    expect(dockerfile).toContain("COPY bin/ /tmp/cybara-bin/");
+    expect(dockerfile).toContain("amd64) cli_arch=x64");
+    expect(dockerfile).toContain("arm64) cli_arch=arm64");
+    expect(dockerfile).toContain("/usr/local/bin/cybara");
+  });
+
   test("CLI release binaries embed the UI for every supported OS and architecture", () => {
     const workflow = read(".github/workflows/release.yml");
     const standaloneBuilder = read("scripts/build-standalone-cli.ts");
