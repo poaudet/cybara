@@ -18,7 +18,6 @@ describe("portable Bun runtime", () => {
     for (const path of [
       ".github/workflows/ci.yml",
       ".github/workflows/main-version-tag.yml",
-      ".github/workflows/osv-scanner.yml",
       ".github/workflows/release.yml",
     ]) {
       expect(await Bun.file(new URL(path, root)).text()).toMatch(

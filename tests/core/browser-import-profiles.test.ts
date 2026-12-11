@@ -27,8 +27,7 @@ import {
 const roots: string[] = [];
 const CHROMIUM_EPOCH_OFFSET_MS = 11_644_473_600_000;
 
-function aesEncrypt(key: Buffer, value: string): string {
-  const iv = randomBytes(16);
+function aesEncrypt(key: Buffer, value: string, iv = randomBytes(16)): string {
   const cipher = createCipheriv("aes-256-cbc", key, iv);
   const body = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
   return Buffer.concat([Buffer.from("v10"), iv, body]).toString("base64");
@@ -354,8 +353,8 @@ describe("chromium value decryption", () => {
     expect(appBound.status).toBe("skipped");
     expect(appBound.status === "skipped" ? appBound.reason : "").toContain("app-bound");
     const wrongKey = decryptChromiumValue(
-      aesEncrypt(randomBytes(32), "x"),
-      WINDOWS_SECRET(randomBytes(32))
+      aesEncrypt(Buffer.alloc(32, 1), "x", Buffer.alloc(16, 3)),
+      WINDOWS_SECRET(Buffer.alloc(32, 2))
     );
     expect(wrongKey.status).toBe("skipped");
     const missingKey = decryptChromiumValue(aesEncrypt(randomBytes(32), "x"), undefined);
