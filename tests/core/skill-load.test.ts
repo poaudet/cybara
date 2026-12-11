@@ -48,8 +48,14 @@ describe("skill_load", () => {
     const deniedDir = join(workspaceDir, "skills", "deploy-prod");
     mkdirSync(allowedDir, { recursive: true });
     mkdirSync(deniedDir, { recursive: true });
-    writeFileSync(join(allowedDir, "SKILL.md"), "---\nname: Release QA\ndescription: QA\n---\n\nAllowed.");
-    writeFileSync(join(deniedDir, "SKILL.md"), "---\nname: Deploy Production\ndescription: Deploy\n---\n\nDenied.");
+    writeFileSync(
+      join(allowedDir, "SKILL.md"),
+      "---\nname: Release QA\ndescription: QA\n---\n\nAllowed."
+    );
+    writeFileSync(
+      join(deniedDir, "SKILL.md"),
+      "---\nname: Deploy Production\ndescription: Deploy\n---\n\nDenied."
+    );
     clearLoadedSkillsCache();
 
     const context = {
@@ -58,16 +64,16 @@ describe("skill_load", () => {
       workspaceDir,
       allowedSkillNames: ["release-qa"],
     };
-    const loaded = (await handleSkillLoad({ name: "Release QA" }, context)) as Record<string, unknown>;
+    const loaded = (await handleSkillLoad({ name: "Release QA" }, context)) as Record<
+      string,
+      unknown
+    >;
     expect(loaded.instructions).toContain("Allowed.");
     await expect(handleSkillLoad({ name: "Deploy Production" }, context)).rejects.toThrow(
       "Skill not found or unavailable"
     );
     await expect(
-      handleSkillLoad(
-        { name: "Release QA" },
-        { ...context, deniedSkillNames: ["release-qa"] }
-      )
+      handleSkillLoad({ name: "Release QA" }, { ...context, deniedSkillNames: ["release-qa"] })
     ).rejects.toThrow("Skill not found or unavailable");
   });
 
@@ -96,9 +102,9 @@ describe("skill_load", () => {
     };
 
     const inventory = await buildToolInventory(context);
-    expect(inventory.filter((entry) => entry.source === "skill").map((entry) => entry.name)).toEqual([
-      "skill__Release QA",
-    ]);
+    expect(
+      inventory.filter((entry) => entry.source === "skill").map((entry) => entry.name)
+    ).toEqual(["skill__Release QA"]);
     expect(await handleToolDescribe({ name: "skill__Deploy Production" }, context)).toMatchObject({
       found: false,
     });
