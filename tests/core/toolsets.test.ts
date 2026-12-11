@@ -186,6 +186,34 @@ describe("agent toolsets", () => {
     }
   });
 
+  test("accepts compact custom profiles with direct tool allowlists", () => {
+    const previous = config.get("tool_profiles");
+    config.set("tool_profiles", {
+      compact_mcp: {
+        tools: ["tool_search", "tool_describe", "tool_call"],
+        mcp: { enabled: true, allow: ["server-a"] },
+        skills: { enabled: false },
+      },
+    });
+    try {
+      const policy = resolveAgentToolPolicy(agent({ config: { tool_profile: "compact_mcp" } }));
+      expect(policy.valid).toBe(true);
+      expect(policy.toolsets).toEqual([]);
+      expect(policy.allowedToolNames.sort()).toEqual(["tool_call", "tool_describe", "tool_search"]);
+      expect(policy.offeredTools.map((tool) => tool.name).sort()).toEqual([
+        "tool_call",
+        "tool_describe",
+        "tool_search",
+      ]);
+      expect(policy.allowMcpTools).toBe(true);
+      expect(policy.allowedMcpServerIds).toEqual(["server-a"]);
+      expect(policy.allowSkills).toBe(false);
+    } finally {
+      if (previous === undefined) config.set("tool_profiles", {});
+      else config.set("tool_profiles", previous);
+    }
+  });
+
   test("scopes MCP servers by stable ID allowlists and deny rules", () => {
     const previous = config.get("tool_profiles");
     config.set("tool_profiles", {
