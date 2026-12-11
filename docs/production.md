@@ -1,15 +1,13 @@
 # Cybara Production Guide
 
-This guide covers the production surfaces that are ready today: CLI release installs, Tauri desktop releases, native macOS bundles, React Native mobile release artifacts, runtime data layout, backups, updates, and operator best practices.
+This guide covers Docker deployment, Linux CLI releases, runtime data layout, backups, updates, and operator best practices.
 
 ## Supported production surfaces
 
-- CLI release binaries from GitHub Releases
+- Multi-architecture Docker images published to GHCR
+- Linux x64 and arm64 CLI binaries attached to draft GitHub Releases
 - Web UI served by the Cybara Bun runtime
-- Tauri desktop releases with signed updater artifacts
-- native SwiftUI macOS app bundles from GitHub Releases
-- React Native Expo update bundles from GitHub Releases
-- Android APK/AAB and iOS IPA/TestFlight builds when store signing secrets are configured
+- Tauri desktop, native macOS, and mobile apps remain buildable locally but are not part of automated release CI
 
 ## Install
 
@@ -35,20 +33,11 @@ Useful installer env vars:
 
 ### Desktop
 
-Use GitHub Releases for production desktop installs.
-
-- Tauri desktop builds use the signed `latest.json` updater channel from GitHub Releases.
-- Native SwiftUI macOS bundles use the same `127.0.0.1:4269` local gateway contract and provide a separate GitHub Releases updater with download progress, SHA256 and code-signature verification, staged replacement, and automatic relaunch. The current release workflow packages native macOS arm64.
-- The native macOS publish path can codesign and notarize release bundles when the Apple signing/notary secrets are configured in GitHub Actions.
+Desktop applications remain buildable locally, but automated release CI no longer creates Tauri or native macOS release artifacts. Desktop release signing and distribution must be handled separately.
 
 ### Mobile
 
-Use the React Native companion from `apps/mobile`.
-
-- Expo update bundles are uploaded to tagged GitHub Releases as `cybara-mobile-expo-<tag>.tar.gz`.
-- Android release builds upload APK artifacts; when Android signing secrets are present, the workflow also builds an AAB and can publish it to the Google Play internal track.
-- iOS release builds upload an IPA; when Apple distribution/profile secrets and App Store Connect API secrets are present, the workflow uploads the signed IPA to TestFlight.
-- The mobile app remains remote-first: it connects to an existing Cybara gateway through QR/token pairing rather than embedding the Bun runtime on-device.
+The React Native companion remains available in `apps/mobile` and connects to an existing Cybara gateway through QR/token pairing. Mobile packages and store uploads are not produced by automated release CI.
 
 ## Runtime data
 
@@ -73,20 +62,11 @@ Common paths:
 
 ### CLI
 
-```bash
-cybara update
-cybara update --version 1.0.818
-```
+`cybara update` and `cybara update --version <version>` verify the SHA256 sidecar published with Linux CLI release assets. The CI release workflow creates a draft release; publish that draft to make its assets available to the installer and updater.
 
 ### Desktop
 
-Official Tauri release builds support:
-
-1. `Settings -> Desktop Updates`
-2. `Check Now`
-3. `Install And Restart`
-
-The native SwiftUI macOS app updates from `App -> Check for Updates...`. It selects the matching native archive, verifies the published SHA256 sidecar and extracted code signature, replaces the app bundle, and relaunches.
+Automated CI does not currently publish Tauri or native macOS update artifacts. Desktop updates require a separately produced and signed release.
 
 ## Backups
 
@@ -120,46 +100,23 @@ Treat installed plugins the same way you would treat any trusted local code:
 4. Back up SQLite and config data before upgrades.
 5. Keep agent wallet access disabled unless the workflow truly requires it.
 6. Treat plugin installs as privileged changes.
-7. Prefer the Tauri desktop release builds for end-user production desktop deployment.
+7. Prefer the multi-architecture GHCR image for container deployments.
 
 ## Release management
 
-Version sync and release metadata are driven by:
+Version sync and image publication are driven by:
 
 - `bun run version:print`
 - `bun run version:sync`
 - `.github/workflows/main-version-tag.yml`
+- `.github/workflows/ci.yml`
 - `.github/workflows/release.yml`
 
-The production desktop updater also requires:
+Every pull request and main-branch push runs the Linux quality gate. A version tag generated from `main` reruns that gate, builds Linux x64 and arm64 CLI binaries, creates a draft CLI release, and publishes a multi-architecture Docker image to GHCR.
 
-- `TAURI_SIGNING_PUBLIC_KEY`
-- `TAURI_SIGNING_PRIVATE_KEY`
-- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
+The image is published as:
 
-The native macOS release path optionally uses:
+- `ghcr.io/poaudet/cybara:<version>`
+- `ghcr.io/poaudet/cybara:latest`
 
-- `MACOS_CERTIFICATE`
-- `MACOS_CERTIFICATE_PASSWORD`
-- `MACOS_SIGN_IDENTITY`
-- `MACOS_KEYCHAIN_PASSWORD`
-- `MACOS_NOTARY_API_KEY`
-- `MACOS_NOTARY_API_KEY_ID`
-- `MACOS_NOTARY_API_ISSUER_ID`
-
-Mobile store builds optionally use:
-
-- `ANDROID_KEYSTORE_BASE64`
-- `ANDROID_KEYSTORE_PASSWORD`
-- `ANDROID_KEY_ALIAS`
-- `ANDROID_KEY_PASSWORD`
-- `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`
-- `APPLE_CERTIFICATE_BASE64`
-- `APPLE_CERTIFICATE_PASSWORD`
-- `APPLE_PROVISIONING_PROFILE_BASE64`
-- `APPLE_TEAM_ID`
-- `ASC_API_KEY_BASE64`
-- `ASC_API_KEY_ID`
-- `ASC_API_ISSUER_ID`
-
-The final release publish job downloads and validates `latest.json` before publishing the draft release. This keeps Tauri in-app updates from shipping with missing or incomplete updater metadata.
+The Docker publish job verifies that the tag points to a commit reachable from `main`. It uses the repository `GITHUB_TOKEN` with `packages: write`; no Docker Hub, Apple, Android, or desktop-signing credentials are required.
