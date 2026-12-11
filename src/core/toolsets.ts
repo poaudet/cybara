@@ -45,6 +45,8 @@ export interface AgentToolPolicy {
   offeredTools: ToolDefinition[];
   allowDynamicTools: boolean;
   allowMcpTools: boolean;
+  allowedMcpServerIds?: string[];
+  deniedMcpServerIds: string[];
   allowSkills: boolean;
   skillsEnabled: boolean;
   allowedSkillNames?: string[];
@@ -221,6 +223,8 @@ interface CustomToolProfile {
   allow?: string[];
   deny?: string[];
   mcpEnabled: boolean;
+  mcpAllow?: string[];
+  mcpDeny?: string[];
   skillsEnabled: boolean;
   skillsAllow?: string[];
   skillsDeny?: string[];
@@ -270,6 +274,8 @@ function customToolProfile(value: unknown): CustomToolProfile | null {
     value.every((item) => typeof item === "string" && item.trim().length > 0);
   if (
     (mcp.enabled !== undefined && typeof mcp.enabled !== "boolean") ||
+    (mcp.allow !== undefined && !validToolList(mcp.allow)) ||
+    (mcp.deny !== undefined && !validToolList(mcp.deny)) ||
     (skills.enabled !== undefined && typeof skills.enabled !== "boolean") ||
     (skills.allow !== undefined && !validSkillList(skills.allow)) ||
     (skills.deny !== undefined && !validSkillList(skills.deny))
@@ -280,6 +286,8 @@ function customToolProfile(value: unknown): CustomToolProfile | null {
     allow,
     deny,
     mcpEnabled: mcp.enabled === true,
+    mcpAllow: mcp.allow as string[] | undefined,
+    mcpDeny: mcp.deny as string[] | undefined,
     skillsEnabled: skills.enabled !== false,
     skillsAllow: skills.allow as string[] | undefined,
     skillsDeny: skills.deny as string[] | undefined,
@@ -326,6 +334,8 @@ function invalidPolicy(reason: string): AgentToolPolicy {
     offeredTools: [],
     allowDynamicTools: false,
     allowMcpTools: false,
+    allowedMcpServerIds: [],
+    deniedMcpServerIds: [],
     allowSkills: false,
     skillsEnabled: false,
     deniedSkillNames: [],
@@ -336,7 +346,9 @@ function invalidPolicy(reason: string): AgentToolPolicy {
 
 export function resolveAgentToolPolicy(
   agent: Pick<Agent, "id" | "tools" | "config">,
-  inheritedAllowedToolNames?: string[]
+  inheritedAllowedToolNames?: string[],
+  inheritedAllowedMcpServerIds?: string[],
+  inheritedDeniedMcpServerIds: string[] = []
 ): AgentToolPolicy {
   const tools = currentTools();
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
@@ -463,6 +475,19 @@ export function resolveAgentToolPolicy(
     const rightNames = new Set(right.map((name) => name.trim().toLowerCase()));
     return left.map((name) => name.trim()).filter((name) => rightNames.has(name.toLowerCase()));
   };
+  const profileMcpAllow = customProfile?.mcpAllow?.map((id) => id.trim());
+  const allowedMcpServerIds =
+    profileMcpAllow === undefined
+      ? inheritedAllowedMcpServerIds
+      : inheritedAllowedMcpServerIds === undefined
+        ? profileMcpAllow
+        : profileMcpAllow.filter((id) => inheritedAllowedMcpServerIds.includes(id));
+  const deniedMcpServerIds = [
+    ...new Set([
+      ...(customProfile?.mcpDeny ?? []).map((id) => id.trim()),
+      ...inheritedDeniedMcpServerIds,
+    ]),
+  ];
   const allowedSkillNames = combineSkillAllow(
     customProfile?.skillsAllow,
     skillPolicy.allow as string[] | undefined
@@ -559,6 +584,8 @@ export function resolveAgentToolPolicy(
           ? customDynamicEnabled && customProfile.mcpEnabled
           : dynamicSetting === true ||
             (dynamicSetting !== false && !explicitSelection && profile !== "safe"),
+    ...(allowedMcpServerIds !== undefined ? { allowedMcpServerIds } : {}),
+    deniedMcpServerIds,
     allowSkills: !skillsEnabled
       ? false
       : profile === "mcp_operator"

@@ -8,7 +8,7 @@ import {
   getMcpOAuthStatus,
   startMcpOAuth,
 } from "../../core/mcp-oauth";
-import { validateUrl } from "../security";
+import { addMcpHttpAllowlistOrigin, validateMcpHttpAllowlistUrl, validateUrl } from "../security";
 import type { RouteHandler } from "./_shared";
 
 interface McpCreateInput {
@@ -19,6 +19,7 @@ interface McpCreateInput {
   url?: unknown;
   authorization?: unknown;
   enabled?: unknown;
+  allowHttpOrigin?: unknown;
 }
 
 function optionalString(value: unknown): string | undefined {
@@ -34,8 +35,9 @@ function authorizationEnvironment(value: unknown): string | undefined {
 
 async function validatedRemoteUrl(value: unknown): Promise<string | undefined> {
   if (value === undefined || value === null || value === "") return undefined;
+  const allowHttp = typeof value === "string" && value.trim().toLowerCase().startsWith("http://");
   const url = normalizeRemoteMcpUrl(value);
-  const validation = await validateUrl(url);
+  const validation = allowHttp ? await validateMcpHttpAllowlistUrl(url) : await validateUrl(url);
   if (!validation.valid) throw new Error(validation.error || "Remote MCP URL is not allowed");
   return url;
 }
@@ -47,6 +49,13 @@ async function validateOAuthUrl(url: string): Promise<void> {
 
 async function createServer(body: unknown) {
   const data = (body || {}) as McpCreateInput;
+  if (data.allowHttpOrigin === true && typeof data.url === "string") {
+    const parsed = new URL(data.url.trim());
+    if (parsed.username || parsed.password || parsed.hash) {
+      throw new Error("Remote MCP URLs cannot contain credentials or fragments");
+    }
+    addMcpHttpAllowlistOrigin(parsed.origin);
+  }
   const url = await validatedRemoteUrl(data.url);
   const env = url
     ? authorizationEnvironment(data.authorization) || optionalString(data.env)

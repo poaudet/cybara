@@ -1,6 +1,5 @@
 import { ChildProcess, spawn } from "child_process";
 import { EventEmitter } from "events";
-import { validateUrl } from "../api/security";
 import { type MCPServer, tables } from "./database";
 import {
   decodeMcpOAuthEnvironment,
@@ -9,6 +8,7 @@ import {
   parseMcpHttpResponse,
   refreshMcpOAuthCredential,
   replaceMcpOAuthEnvironment,
+  validateRemoteMcpUrl,
 } from "./mcp-http";
 import { buildHostSubprocessEnvironment } from "./subprocess-env";
 
@@ -355,7 +355,7 @@ class MCPServerManager extends EventEmitter {
     retryAuthorization = true
   ): Promise<unknown> {
     const url = instance.server.url as string;
-    const validation = await validateUrl(url);
+    const validation = await validateRemoteMcpUrl(url);
     if (!validation.valid) {
       throw new Error(`Remote MCP URL blocked: ${validation.error || "unsafe URL"}`);
     }

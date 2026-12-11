@@ -98,6 +98,13 @@ Outbound requests from tools (web fetch, browser) block:
 - Link-local, multicast, broadcast
 - Cloud metadata endpoints (169.254.x, metadata.google.internal)
 
+Remote MCP servers require HTTPS by default. For trusted local MCP services, the Add MCP Server
+form can explicitly add an exact HTTP origin (including its port) to the persistent local HTTP
+allowlist. Only loopback/private-network IPs and local hostnames are accepted; hostname entries
+must resolve only to private addresses when connected. The allowlist is managed in the same form,
+and removing an origin blocks subsequent MCP HTTP requests to it. HTTP traffic and bearer tokens
+are unencrypted, so use this only on trusted local networks. Public HTTP origins remain blocked.
+
 ## Input Validation
 
 - Messages capped at 32KB

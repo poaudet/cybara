@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import * as security from "../../src/api/security";
 import { createMobileDevice, resetMobileDeviceStoreForTests } from "../../src/core/mobile-devices";
 
@@ -87,6 +87,55 @@ describe("API security module", () => {
         "127.0.0.1"
       );
       expect(result.authenticated).toBe(true);
+    }
+  });
+
+  test("MCP HTTP allowlist accepts only exact local origins and supports removal", () => {
+    expect(security.addMcpHttpAllowlistOrigin("http://192.168.1.28:8931")).toEqual([
+      "http://192.168.1.28:8931",
+    ]);
+    expect(security.isMcpHttpOriginAllowlisted("http://192.168.1.28:8931/mcp")).toBe(true);
+    expect(security.isMcpHttpOriginAllowlisted("http://192.168.1.28:8932/mcp")).toBe(false);
+    expect(() => security.addMcpHttpAllowlistOrigin("http://example.com")).toThrow(
+      "only accepts localhost or private-network"
+    );
+    expect(() => security.addMcpHttpAllowlistOrigin("http://169.254.169.254")).toThrow(
+      "only accepts localhost or private-network"
+    );
+    expect(security.getGatewayAuthSettings().mcpHttpAllowlist).toEqual([
+      "http://192.168.1.28:8931",
+    ]);
+    expect(security.removeMcpHttpAllowlistOrigin("http://192.168.1.28:8931")).toEqual([]);
+    expect(security.getGatewayAuthSettings().mcpHttpAllowlist).toEqual([]);
+  });
+
+  test("validates allowlisted local HTTP MCP origins without permitting unlisted targets", async () => {
+    security.addMcpHttpAllowlistOrigin("http://192.168.1.28:8931");
+    expect(await security.validateMcpHttpAllowlistUrl("http://192.168.1.28:8931/mcp")).toEqual({
+      valid: true,
+    });
+    expect(
+      await security.validateMcpHttpAllowlistUrl("http://192.168.1.28:8932/mcp")
+    ).toMatchObject({
+      valid: false,
+      error: "HTTP MCP origin is not allowlisted",
+    });
+  });
+
+  test("allowlisted local hostnames must resolve only to private addresses", async () => {
+    const lookup = spyOn(Bun.dns, "lookup").mockResolvedValue([
+      { address: "1.1.1.1", family: 4, ttl: 60 },
+    ]);
+    try {
+      security.addMcpHttpAllowlistOrigin("http://mcp.local:8931");
+      expect(await security.validateMcpHttpAllowlistUrl("http://mcp.local:8931/mcp")).toMatchObject(
+        {
+          valid: false,
+          error: "Allowlisted hostname must resolve only to private-network addresses",
+        }
+      );
+    } finally {
+      lookup.mockRestore();
     }
   });
 

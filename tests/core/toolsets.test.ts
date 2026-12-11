@@ -3,6 +3,7 @@ import { agentManager } from "../../src/core/agent";
 import type { Agent } from "../../src/core/database";
 import { providerManager } from "../../src/core/providers";
 import { config } from "../../src/core/config";
+import { mcpManager } from "../../src/core/mcp";
 import { handleExecuteCode } from "../../src/core/tools/handlers/execute-code";
 import {
   handleToolCall,
@@ -10,6 +11,11 @@ import {
   handleToolSearch,
 } from "../../src/core/tools/handlers/tool-discovery";
 import { resolveAgentToolPolicy } from "../../src/core/toolsets";
+import { searchWithMcp } from "../../src/core/tools/handlers/web-search-mcp";
+import {
+  WEB_SEARCH_MCP_SERVER_ENV,
+  WEB_SEARCH_MCP_TOOL_ENV,
+} from "../../src/core/tools/handlers/web-search-backends";
 
 const createdAgentIds: string[] = [];
 const createdProviderIds: string[] = [];
@@ -166,6 +172,42 @@ describe("agent toolsets", () => {
         "tool_search",
       ]);
       expect(inherited.allowedToolNames).toEqual(["tool_search"]);
+    } finally {
+      if (previous === undefined) config.set("tool_profiles", {});
+      else config.set("tool_profiles", previous);
+    }
+  });
+
+  test("scopes MCP servers by stable ID allowlists and deny rules", () => {
+    const previous = config.get("tool_profiles");
+    config.set("tool_profiles", {
+      scoped_mcp: {
+        toolsets: ["discovery"],
+        mcp: { enabled: true, allow: ["server-a", "server-b"], deny: ["server-b"] },
+      },
+      no_mcp_servers: { toolsets: ["discovery"], mcp: { enabled: true, allow: [] } },
+      malformed_mcp: { toolsets: ["discovery"], mcp: { enabled: true, allow: [" "] } },
+    });
+    try {
+      const policy = resolveAgentToolPolicy(agent({ config: { tool_profile: "scoped_mcp" } }));
+      expect(policy.valid).toBe(true);
+      expect(policy.allowMcpTools).toBe(true);
+      expect(policy.allowedMcpServerIds).toEqual(["server-a", "server-b"]);
+      expect(policy.deniedMcpServerIds).toEqual(["server-b"]);
+      const inherited = resolveAgentToolPolicy(
+        agent({ config: { tool_profile: "scoped_mcp" } }),
+        undefined,
+        ["server-b", "server-c"],
+        ["server-c"]
+      );
+      expect(inherited.allowedMcpServerIds).toEqual(["server-b"]);
+      expect(inherited.deniedMcpServerIds).toEqual(["server-b", "server-c"]);
+      const none = resolveAgentToolPolicy(agent({ config: { tool_profile: "no_mcp_servers" } }));
+      expect(none.allowMcpTools).toBe(true);
+      expect(none.allowedMcpServerIds).toEqual([]);
+      expect(
+        resolveAgentToolPolicy(agent({ config: { tool_profile: "malformed_mcp" } })).valid
+      ).toBe(false);
     } finally {
       if (previous === undefined) config.set("tool_profiles", {});
       else config.set("tool_profiles", previous);
@@ -330,6 +372,96 @@ describe("toolset execution boundaries", () => {
     await expect(handleToolCall({ name: "wallet", arguments: {} }, context)).rejects.toThrow(
       "not enabled for this agent"
     );
+    await expect(
+      handleToolCall(
+        { name: "server-a__search", arguments: {} },
+        {
+          ...context,
+          allowDynamicTools: true,
+          allowMcpTools: true,
+          allowedMcpServerIds: ["server-b"],
+        }
+      )
+    ).rejects.toThrow("not enabled for this agent");
+  });
+
+  test("applies MCP server policy to the configured web-search MCP backend", async () => {
+    const originalGetAllTools = mcpManager.getAllTools;
+    const originalCallTool = mcpManager.callTool;
+    let called = false;
+    mcpManager.getAllTools = () => [
+      {
+        name: "search",
+        description: "Search",
+        inputSchema: {},
+        serverId: "server-a",
+        serverName: "A",
+      },
+    ];
+    mcpManager.callTool = async () => {
+      called = true;
+      return { content: [{ type: "text", text: "[]" }] };
+    };
+    try {
+      await expect(
+        searchWithMcp(
+          "query",
+          5,
+          { [WEB_SEARCH_MCP_SERVER_ENV]: "server-a", [WEB_SEARCH_MCP_TOOL_ENV]: "search" },
+          { allowDynamicTools: true, allowMcpTools: true, allowedMcpServerIds: ["server-b"] }
+        )
+      ).rejects.toThrow("not enabled for this agent");
+      expect(called).toBe(false);
+    } finally {
+      mcpManager.getAllTools = originalGetAllTools;
+      mcpManager.callTool = originalCallTool;
+    }
+  });
+
+  test("filters MCP inventory and schema lookup by server ID", async () => {
+    const originalGetAllTools = mcpManager.getAllTools;
+    const originalGetStatus = mcpManager.getStatus;
+    mcpManager.getAllTools = () => [
+      {
+        name: "search",
+        description: "Search A",
+        inputSchema: {},
+        serverId: "server-a",
+        serverName: "A",
+      },
+      {
+        name: "search",
+        description: "Search B",
+        inputSchema: {},
+        serverId: "server-b",
+        serverName: "B",
+      },
+    ];
+    mcpManager.getStatus = (id) =>
+      id === "server-a" || id === "server-b"
+        ? {
+            status: "running",
+            tools: [{ name: "search", description: "Search " + id, inputSchema: {} }],
+          }
+        : undefined;
+    try {
+      const scoped = {
+        ...context,
+        allowDynamicTools: true,
+        allowMcpTools: true,
+        allowedMcpServerIds: ["server-a", "server-b"],
+        deniedMcpServerIds: ["server-b"],
+      };
+      const search = await handleToolSearch({ query: "search", limit: 10 }, scoped);
+      expect(
+        search.matches.filter((match) => match.source === "mcp").map((match) => match.name)
+      ).toEqual(["server-a__search"]);
+      expect((await handleToolDescribe({ name: "server-b__search" }, scoped)).found).toBe(false);
+      expect((await handleToolDescribe({ name: "server-a__search" }, scoped)).found).toBe(true);
+    } finally {
+      mcpManager.getAllTools = originalGetAllTools;
+      mcpManager.getStatus = originalGetStatus;
+    }
   });
 
   test("MCP operator cannot discover or invoke skills", async () => {

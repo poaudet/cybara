@@ -3,7 +3,12 @@ FROM oven/bun:1.4.4 AS build
 WORKDIR /app
 
 COPY package.json bun.lock ./
+COPY patches/ ./patches/
+COPY scripts/ ./scripts/
 COPY ui/package.json ui/bun.lock ./ui/
+COPY apps/mobile/package.json apps/mobile/bun.lock ./apps/mobile/
+COPY apps/mobile/patches/ ./apps/mobile/patches/
+COPY shared/ ./shared/
 
 RUN bun install --frozen-lockfile
 RUN cd ui && bun install --frozen-lockfile

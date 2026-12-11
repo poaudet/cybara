@@ -1,4 +1,8 @@
-import { validateUrl } from "../api/security";
+import {
+  isMcpHttpOriginAllowlisted,
+  validateMcpHttpAllowlistUrl,
+  validateUrl,
+} from "../api/security";
 
 export interface McpRpcResult {
   result?: unknown;
@@ -128,8 +132,13 @@ export function normalizeRemoteMcpUrl(input: unknown): string {
     throw new Error("Remote MCP URL is required");
   }
   const parsed = new URL(input.trim());
-  if (parsed.protocol !== "https:") {
-    throw new Error("Remote MCP servers must use HTTPS");
+  if (
+    parsed.protocol !== "https:" &&
+    !(parsed.protocol === "http:" && isMcpHttpOriginAllowlisted(parsed.toString()))
+  ) {
+    throw new Error(
+      "Remote MCP servers must use HTTPS or an explicitly allowlisted local HTTP origin"
+    );
   }
   if (parsed.username || parsed.password) {
     throw new Error("Remote MCP URLs cannot contain embedded credentials");
@@ -138,4 +147,25 @@ export function normalizeRemoteMcpUrl(input: unknown): string {
     throw new Error("Remote MCP URLs cannot contain fragments");
   }
   return parsed.toString();
+}
+
+export async function validateRemoteMcpUrl(
+  value: string
+): Promise<{ valid: boolean; error?: string }> {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return { valid: false, error: "Invalid MCP URL" };
+  }
+  if (parsed.protocol === "http:") {
+    if (!isMcpHttpOriginAllowlisted(value)) {
+      return {
+        valid: false,
+        error: "HTTP MCP origin is not allowlisted; use HTTPS or allowlist a local origin",
+      };
+    }
+    return await validateMcpHttpAllowlistUrl(value);
+  }
+  return await validateUrl(value);
 }

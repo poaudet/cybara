@@ -11,7 +11,7 @@ Define `tool_profiles` at the root of the agent manifest, or set them through `P
   "tool_profiles": {
     "mcp_only": {
       "toolsets": ["discovery"],
-      "mcp": { "enabled": true },
+      "mcp": { "enabled": true, "allow": ["web-crawler", "research-tools"], "deny": [] },
       "skills": { "enabled": false }
     },
     "web_research": {
@@ -30,7 +30,7 @@ Assign a profile to an agent or bot with `config.tool_profile`. Supported toolse
 - `wallet`, `channels`, `connectors`, `media`, `skills`, `language`
 - `planning`, `discovery`, `automation`, `platform`, `orchestration`
 
-A custom profile's `tools.allow` and `tools.deny` lists further restrict its selected toolsets. `mcp.enabled` and `skills.enabled` independently control dynamic MCP and skill discovery. MCP is disabled unless explicitly enabled; skills are enabled by default for custom profiles and can be disabled explicitly. The existing agent policy resolver still applies global tool availability, explicit agent tool selections, per-agent allow/deny policy, disabled toolsets, inherited restrictions, and execution gates. A profile cannot grant a globally disabled tool or override an inherited restriction.
+A custom profile's `tools.allow` and `tools.deny` lists further restrict its selected toolsets. `mcp.enabled` and `skills.enabled` independently control dynamic MCP and skill discovery. MCP is disabled unless explicitly enabled. When enabled, an omitted MCP allowlist permits any server, an empty allowlist permits none, and the denylist always takes precedence. MCP allow and deny entries use stable server IDs, not display names. Skills are enabled by default for custom profiles and can be disabled explicitly. The existing agent policy resolver still applies global tool availability, explicit agent tool selections, per-agent allow/deny policy, disabled toolsets, inherited restrictions, and execution gates. A profile cannot grant a globally disabled tool or override an inherited restriction.
 
 Built-in bot role profile aliases are also supported: `planning`, `ops`, and `conversation`, in addition to `full`, `coding`, `research`, `safe`, and `mcp_operator`.
 
