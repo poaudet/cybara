@@ -234,13 +234,15 @@ function customToolProfile(value: unknown): CustomToolProfile | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
   if (
-    !Array.isArray(raw.toolsets) ||
-    raw.toolsets.some((item) => typeof item !== "string" || !isToolsetId(item))
+    raw.toolsets !== undefined &&
+    (!Array.isArray(raw.toolsets) ||
+      raw.toolsets.some((item) => typeof item !== "string" || !isToolsetId(item)))
   )
     return null;
   if (
     raw.tools !== undefined &&
-    (!raw.tools || typeof raw.tools !== "object" || Array.isArray(raw.tools))
+    !Array.isArray(raw.tools) &&
+    (!raw.tools || typeof raw.tools !== "object")
   )
     return null;
   if (raw.mcp !== undefined && (!raw.mcp || typeof raw.mcp !== "object" || Array.isArray(raw.mcp)))
@@ -250,7 +252,11 @@ function customToolProfile(value: unknown): CustomToolProfile | null {
     (!raw.skills || typeof raw.skills !== "object" || Array.isArray(raw.skills))
   )
     return null;
-  const tools = raw.tools ? (raw.tools as Record<string, unknown>) : {};
+  const tools = Array.isArray(raw.tools)
+    ? { allow: raw.tools }
+    : raw.tools
+      ? (raw.tools as Record<string, unknown>)
+      : {};
   const validToolList = (value: unknown): value is string[] =>
     Array.isArray(value) &&
     value.every((item) => typeof item === "string" && item.trim().length > 0);
@@ -284,7 +290,7 @@ function customToolProfile(value: unknown): CustomToolProfile | null {
   )
     return null;
   return {
-    toolsets: raw.toolsets as ToolsetId[],
+    toolsets: (raw.toolsets ?? []) as ToolsetId[],
     allow,
     deny,
     mcpEnabled: mcp.enabled === true,
@@ -413,7 +419,9 @@ export function resolveAgentToolPolicy(
           .filter((tool) => isToolEnabledForAgent(tool.name))
           .map((tool) => tool.name)
       )
-    : namesForToolsets(selectedToolsets, tools);
+    : customProfile && selectedToolsets.length === 0 && customProfile.allow !== undefined
+      ? new Set(customProfile.allow.filter((name) => byName.has(name)))
+      : namesForToolsets(selectedToolsets, tools);
 
   if (!explicitSelection && profile === "research") {
     for (const name of researchFileTools) allowed.add(name);
