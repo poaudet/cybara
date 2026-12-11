@@ -385,7 +385,7 @@ describe("CLI TUI source wiring", () => {
     expect(cliTuiInteractiveChatSource).toContain("setUseModelRouter(true)");
     expect(cliTuiInteractiveChatSource).toContain("tool_approval_mode");
     expect(cliTuiInteractiveChatSource).toContain("tool_profile: value");
-    expect(cliTuiInteractiveChatSource).toContain("full|coding|research|safe|show");
+    expect(cliTuiInteractiveChatSource).toContain("full|coding|research|safe|mcp_operator|show");
     expect(cliTuiInteractiveChatSource).toContain("agentId: selectedAgentId || undefined");
     expect(cliTuiInteractiveChatSource).toContain("modelOverride: useModelRouter");
     expect(cliTuiInteractiveChatSource).not.toContain('command === "model" ? "agent"');

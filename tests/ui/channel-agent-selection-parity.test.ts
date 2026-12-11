@@ -54,8 +54,10 @@ describe("channel agent selection parity", () => {
   test("channel handlers pass the routing flag into the shared chat contract", () => {
     const entry = source("src/index.ts");
 
-    expect(entry).toContain("resolveChannelAgentRouting(channelId, agentManager.list())");
-    expect(entry).toContain("resolveChannelAgentRouting(fileInfo.channelId, agentManager.list())");
+    expect(entry).toContain("resolveChannelAgentRouting(channelId, agentManager.list(), {");
+    expect(entry).toContain(
+      "resolveChannelAgentRouting(fileInfo.channelId, agentManager.list(), {"
+    );
     expect(entry).toContain("useModelRouter: routing.useModelRouter");
   });
 });
