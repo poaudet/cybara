@@ -353,9 +353,9 @@ describe("agent toolsets", () => {
   });
 
   test("fails closed for malformed profiles and toolsets", () => {
-    expect(
-      resolveAgentToolPolicy(agent({ tools: [{ name: "not_registered_tool" }] })).valid
-    ).toBe(false);
+    expect(resolveAgentToolPolicy(agent({ tools: [{ name: "not_registered_tool" }] })).valid).toBe(
+      false
+    );
     expect(
       resolveAgentToolPolicy(
         agent({ config: { tool_profile: "full", tool_policy: { allow: ["not_registered_tool"] } } })
