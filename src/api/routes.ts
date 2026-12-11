@@ -213,6 +213,7 @@ import { toolCapabilityPolicyRoutes } from "./routes/tool-capability-policy";
 import { walletRoutes } from "./routes/wallet";
 import { webResearchRoutes } from "./routes/web-research-routes";
 import {
+  addMcpHttpAllowlistOrigin,
   clearGatewayPassword,
   getGatewayAuthSettings,
   revealGatewayApiKey,
@@ -221,6 +222,7 @@ import {
   securityCheck,
   setGatewayBasePath,
   setGatewayPassword,
+  removeMcpHttpAllowlistOrigin,
   setGatewayRemoteAccessSettings,
   setRequireAuthForLocalhost,
   validateUrl,
@@ -397,6 +399,8 @@ const routes: Record<string, RouteHandler> = {
       gatewayPassword?: unknown;
       clearGatewayPassword?: unknown;
       remoteAccess?: unknown;
+      mcpHttpAllowlistAdd?: unknown;
+      mcpHttpAllowlistRemove?: unknown;
     };
     const settings = getGatewayAuthSettings();
 
@@ -447,6 +451,9 @@ const routes: Record<string, RouteHandler> = {
     }
 
     if (data.remoteAccess !== undefined) setGatewayRemoteAccessSettings(data.remoteAccess);
+    if (data.mcpHttpAllowlistAdd !== undefined) addMcpHttpAllowlistOrigin(data.mcpHttpAllowlistAdd);
+    if (data.mcpHttpAllowlistRemove !== undefined)
+      removeMcpHttpAllowlistOrigin(data.mcpHttpAllowlistRemove);
 
     if (data.clearGatewayPassword !== undefined) {
       if (data.clearGatewayPassword !== true) {

@@ -33,6 +33,7 @@ interface PersistedSecuritySettings {
     hash: string;
   };
   remoteAccess?: PersistedGatewayRemoteAccessSettings;
+  mcpHttpAllowlist?: string[];
 }
 
 export type GatewayRemoteAccessMode = "private_overlay" | "public_tunnel";
@@ -82,6 +83,7 @@ function readPersistedSecuritySettings(): PersistedSecuritySettings {
               : undefined,
           gatewayPassword: readPersistedGatewayPassword(record.gatewayPassword),
           remoteAccess: readPersistedRemoteAccessSettings(record.remoteAccess),
+          mcpHttpAllowlist: readPersistedMcpHttpAllowlist(record.mcpHttpAllowlist),
         };
         return cachedSecuritySettings;
       }
@@ -162,6 +164,136 @@ function readPersistedRemoteAccessSettings(
     provider,
     baseUrl,
   };
+}
+
+function isLocalMcpHttpIp(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (isIP(host) === 4) {
+    const [a, b] = host.split(".").map(Number);
+    return (
+      a === 10 ||
+      a === 127 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127)
+    );
+  }
+  if (isIP(host) === 6) {
+    return (
+      host === "::1" || host.startsWith("fc") || host.startsWith("fd") || /^fe[89ab]/.test(host)
+    );
+  }
+  return false;
+}
+
+function isLocalMcpHttpHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, "");
+  if (host === "localhost" || host.endsWith(".localhost")) return true;
+  if (["metadata", "metadata.google.internal"].includes(host)) return false;
+  return [".local", ".lan", ".internal", ".home.arpa"].some((suffix) => host.endsWith(suffix));
+}
+
+export function normalizeMcpHttpAllowlistOrigin(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error("MCP HTTP allowlist origin is required");
+  }
+  const parsed = new URL(value.trim());
+  if (
+    parsed.protocol !== "http:" ||
+    parsed.username ||
+    parsed.password ||
+    parsed.pathname !== "/" ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    throw new Error(
+      "MCP HTTP allowlist entries must be an HTTP origin without credentials, path, query, or fragment"
+    );
+  }
+  if (!isLocalMcpHttpIp(parsed.hostname) && !isLocalMcpHttpHostname(parsed.hostname)) {
+    throw new Error(
+      "MCP HTTP allowlist only accepts localhost or private-network IPs and hostnames"
+    );
+  }
+  return parsed.origin;
+}
+
+function readPersistedMcpHttpAllowlist(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [
+    ...new Set(
+      value.flatMap((entry) => {
+        try {
+          return [normalizeMcpHttpAllowlistOrigin(entry)];
+        } catch {
+          return [];
+        }
+      })
+    ),
+  ];
+}
+
+export function getMcpHttpAllowlist(): string[] {
+  return [...(readPersistedSecuritySettings().mcpHttpAllowlist ?? [])];
+}
+
+export function isMcpHttpOriginAllowlisted(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" && getMcpHttpAllowlist().includes(parsed.origin);
+  } catch {
+    return false;
+  }
+}
+
+export function addMcpHttpAllowlistOrigin(value: unknown): string[] {
+  const origin = normalizeMcpHttpAllowlistOrigin(value);
+  const current = readPersistedSecuritySettings();
+  const mcpHttpAllowlist = [...new Set([...(current.mcpHttpAllowlist ?? []), origin])].sort();
+  writePersistedSecuritySettings({ ...current, mcpHttpAllowlist });
+  return mcpHttpAllowlist;
+}
+
+export function removeMcpHttpAllowlistOrigin(value: unknown): string[] {
+  const origin = normalizeMcpHttpAllowlistOrigin(value);
+  const current = readPersistedSecuritySettings();
+  const mcpHttpAllowlist = (current.mcpHttpAllowlist ?? []).filter((entry) => entry !== origin);
+  writePersistedSecuritySettings({ ...current, mcpHttpAllowlist });
+  return mcpHttpAllowlist;
+}
+
+export async function validateMcpHttpAllowlistUrl(
+  value: string
+): Promise<{ valid: boolean; error?: string }> {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return { valid: false, error: "Invalid MCP URL" };
+  }
+  if (!isMcpHttpOriginAllowlisted(value)) {
+    return { valid: false, error: "HTTP MCP origin is not allowlisted" };
+  }
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (isLocalMcpHttpIp(hostname)) return { valid: true };
+  if (hostname === "localhost" || hostname.endsWith(".localhost")) return { valid: true };
+  try {
+    const addresses = await Bun.dns.lookup(hostname, { family: 0, backend: "system" });
+    if (addresses.length === 0 || addresses.some((address) => !isLocalMcpHttpIp(address.address))) {
+      return {
+        valid: false,
+        error: "Allowlisted hostname must resolve only to private-network addresses",
+      };
+    }
+    return { valid: true };
+  } catch (error) {
+    return {
+      valid: false,
+      error:
+        "Unable to resolve allowlisted hostname: " +
+        (error instanceof Error ? error.message : String(error)),
+    };
+  }
 }
 
 function getOrCreateApiKey(): string {
@@ -718,6 +850,7 @@ export interface GatewayAuthSettings {
   basePath: string;
   basePathForced: boolean;
   remoteAccess: GatewayRemoteAccessSettings;
+  mcpHttpAllowlist: string[];
   rateLimits: typeof config.rateLimits;
 }
 
@@ -737,6 +870,7 @@ export function getGatewayAuthSettings(): GatewayAuthSettings {
     basePath: getGatewayBasePath(),
     basePathForced: Boolean(normalizeGatewayBasePath(process.env.CYBARA_BASE_PATH)),
     remoteAccess: getGatewayRemoteAccessSettings(),
+    mcpHttpAllowlist: getMcpHttpAllowlist(),
     rateLimits: config.rateLimits,
   };
 }

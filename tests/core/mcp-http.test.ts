@@ -1,15 +1,18 @@
-import { describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { addMcpHttpAllowlistOrigin, resetSecuritySettingsForTests } from "../../src/api/security";
 import {
   decodeMcpOAuthEnvironment,
   encodeMcpOAuthEnvironment,
   isHttpMcpUrl,
   normalizeRemoteMcpUrl,
+  validateRemoteMcpUrl,
   parseMcpHttpResponse,
   refreshMcpOAuthCredential,
   replaceMcpOAuthEnvironment,
 } from "../../src/core/mcp-http";
 
 describe("MCP HTTP response parsing", () => {
+  afterEach(() => resetSecuritySettingsForTests());
   test("parses a plain JSON response", () => {
     const r = parseMcpHttpResponse("application/json", '{"result":{"tools":[]}}');
     expect(r.result).toEqual({ tools: [] });
@@ -50,12 +53,28 @@ describe("MCP HTTP response parsing", () => {
       "https://service.example.com/mcp"
     );
     expect(() => normalizeRemoteMcpUrl("http://service.example.com/mcp")).toThrow("must use HTTPS");
+    addMcpHttpAllowlistOrigin("http://192.168.1.28:8931");
+    expect(normalizeRemoteMcpUrl("http://192.168.1.28:8931/mcp")).toBe(
+      "http://192.168.1.28:8931/mcp"
+    );
     expect(() => normalizeRemoteMcpUrl("https://user:pass@example.com/mcp")).toThrow(
       "embedded credentials"
     );
     expect(() => normalizeRemoteMcpUrl("https://service.example.com/mcp#token")).toThrow(
       "cannot contain fragments"
     );
+  });
+
+  test("requires an exact allowlisted local origin for HTTP MCP requests", async () => {
+    expect(await validateRemoteMcpUrl("http://192.168.1.28:8931/mcp")).toMatchObject({
+      valid: false,
+      error: "HTTP MCP origin is not allowlisted; use HTTPS or allowlist a local origin",
+    });
+    addMcpHttpAllowlistOrigin("http://192.168.1.28:8931");
+    expect(await validateRemoteMcpUrl("http://192.168.1.28:8931/mcp")).toEqual({ valid: true });
+    expect(await validateRemoteMcpUrl("http://192.168.1.28:8932/mcp")).toMatchObject({
+      valid: false,
+    });
   });
 
   test("replaces stored OAuth credentials without dropping other environment entries", () => {

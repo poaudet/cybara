@@ -622,6 +622,7 @@ export const mcpApi = {
     env?: string;
     url?: string;
     authorization?: string;
+    allowHttpOrigin?: boolean;
     enabled?: boolean;
   }) =>
     fetchApi<{
@@ -678,6 +679,7 @@ export interface GatewayAuthSettings {
   basePath?: string;
   basePathForced?: boolean;
   remoteAccess?: GatewayRemoteAccessSettings;
+  mcpHttpAllowlist: string[];
   port?: number;
   configuredPort?: number;
   portForced?: boolean;
@@ -776,6 +778,8 @@ export const authApi = {
     gatewayPassword?: string;
     clearGatewayPassword?: true;
     remoteAccess?: Partial<GatewayRemoteAccessSettings>;
+    mcpHttpAllowlistAdd?: string;
+    mcpHttpAllowlistRemove?: string;
   }) =>
     fetchApi<GatewayAuthSettings>("/auth/settings", {
       method: "PUT",

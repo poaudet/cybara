@@ -18,7 +18,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { PageLayout } from "@/components/layout";
 import { ManagedCredentialField } from "@/components/settings/ManagedCredentialField";
-import { type MCPRegistryServer, type MCPServer, mcpApi } from "@/lib/api";
+import { authApi, type MCPRegistryServer, type MCPServer, mcpApi } from "@/lib/api";
 import { openExternal } from "@/utils/openExternal";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -326,7 +326,11 @@ export function MCPServers() {
                   <span>{server.toolCount} tools available</span>
                   <span>·</span>
                   <span>
-                    {server.transport === "http" || server.url ? "Remote HTTPS" : "Local process"}
+                    {server.transport === "http" || server.url
+                      ? server.url?.startsWith("http://")
+                        ? "Remote HTTP"
+                        : "Remote HTTPS"
+                      : "Local process"}
                   </span>
                 </div>
 
@@ -454,17 +458,63 @@ function AddServerModal({
   const [mode, setMode] = useState<"remote" | "local">("remote");
   const [url, setUrl] = useState("");
   const [authorization, setAuthorization] = useState("");
+  const [httpAllowlist, setHttpAllowlist] = useState<string[]>([]);
+  const [allowHttpOrigin, setAllowHttpOrigin] = useState(false);
   const [command, setCommand] = useState("bunx");
   const [args, setArgs] = useState("");
   const [env, setEnv] = useState("");
   const [loading, setLoading] = useState(false);
   const { addToast } = useUIStore();
 
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    authApi.settings().then((result) => {
+      if (active && result.success && result.data?.success) {
+        setHttpAllowlist(result.data.mcpHttpAllowlist ?? []);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
+  const remoteHttpOrigin = (() => {
+    try {
+      const parsed = new URL(url.trim());
+      return parsed.protocol === "http:" ? parsed.origin : "";
+    } catch {
+      return "";
+    }
+  })();
+  const remoteHttpAllowed = Boolean(remoteHttpOrigin && httpAllowlist.includes(remoteHttpOrigin));
+
+  const removeHttpOrigin = async (origin: string) => {
+    try {
+      const result = await authApi.updateSettings({ mcpHttpAllowlistRemove: origin });
+      if (!result.success || !result.data?.success) {
+        throw new Error(result.error || "Failed to update HTTP allowlist");
+      }
+      setHttpAllowlist(result.data.mcpHttpAllowlist ?? []);
+      addToast("success", "HTTP origin removed from allowlist");
+    } catch (error) {
+      addToast("error", error instanceof Error ? error.message : "Failed to update HTTP allowlist");
+    }
+  };
+
   const handleSubmit = async () => {
     if (!name.trim() || (mode === "remote" ? !url.trim() : !command.trim())) {
       addToast(
         "error",
-        mode === "remote" ? "Name and HTTPS URL are required" : "Name and command are required"
+        mode === "remote" ? "Name and server URL are required" : "Name and command are required"
+      );
+      return;
+    }
+
+    if (mode === "remote" && remoteHttpOrigin && !remoteHttpAllowed && !allowHttpOrigin) {
+      addToast(
+        "error",
+        "HTTP is disabled for this origin. Add it to the local HTTP allowlist to continue."
       );
       return;
     }
@@ -478,9 +528,14 @@ function AddServerModal({
         env: mode === "local" ? env || undefined : undefined,
         url: mode === "remote" ? url.trim() : undefined,
         authorization: mode === "remote" ? authorization.trim() || undefined : undefined,
+        allowHttpOrigin: mode === "remote" && allowHttpOrigin && !remoteHttpAllowed,
         enabled: true,
       });
       if (result.success && result.data?.id) {
+        if (remoteHttpOrigin && allowHttpOrigin && !remoteHttpAllowed) {
+          setHttpAllowlist((current) => [...new Set([...current, remoteHttpOrigin])].sort());
+          setAllowHttpOrigin(false);
+        }
         if (mode === "remote") {
           const started = await mcpApi.start(result.data.id);
           if (started.success && started.data?.success) {
@@ -501,6 +556,7 @@ function AddServerModal({
         setName("");
         setUrl("");
         setAuthorization("");
+        setAllowHttpOrigin(false);
         setArgs("");
         setEnv("");
       } else {
@@ -524,7 +580,7 @@ function AddServerModal({
             }`}
           >
             <Globe2 className="h-4 w-4" />
-            Remote HTTPS
+            Remote URL
           </button>
           <button
             type="button"
@@ -547,11 +603,43 @@ function AddServerModal({
               <label className="block text-sm font-medium text-gray-300 mb-1">Server URL</label>
               <Input
                 value={url}
-                onChange={(e) => setUrl(e.target.value)}
+                onChange={(e) => {
+                  setUrl(e.target.value);
+                  setAllowHttpOrigin(false);
+                }}
                 placeholder="https://service.example.com/mcp"
                 inputMode="url"
               />
             </div>
+            {remoteHttpOrigin && !remoteHttpAllowed ? (
+              <label className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-gray-300">
+                <input
+                  type="checkbox"
+                  checked={allowHttpOrigin}
+                  onChange={(event) => setAllowHttpOrigin(event.target.checked)}
+                  className="mt-1"
+                />
+                <span>
+                  Allow unencrypted HTTP for <code>{remoteHttpOrigin}</code>. This adds the exact
+                  local origin to the persistent allowlist.
+                </span>
+              </label>
+            ) : remoteHttpOrigin ? (
+              <p className="text-xs text-emerald-400">This local HTTP origin is allowlisted.</p>
+            ) : null}
+            {httpAllowlist.length > 0 ? (
+              <div className="space-y-2 rounded-md border border-white/10 p-3">
+                <p className="text-xs font-medium text-gray-400">Allowed local HTTP origins</p>
+                {httpAllowlist.map((origin) => (
+                  <div key={origin} className="flex items-center justify-between gap-3 text-xs">
+                    <code className="break-all text-gray-300">{origin}</code>
+                    <Button variant="ghost" size="sm" onClick={() => removeHttpOrigin(origin)}>
+                      Remove
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
             <div>
               <label className="flex items-center gap-2 text-sm font-medium text-gray-300 mb-1">
                 <KeyRound className="h-4 w-4" />
