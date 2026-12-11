@@ -40,5 +40,8 @@ jobs:
       - name: Install UI dependencies
         run: cd ui && bash ../scripts/ci-install.sh
 
+      - name: Install Chromium
+        run: bun ./node_modules/playwright/cli.js install --with-deps chromium
+
       - name: Run quality checks
         run: bun run check:ci
