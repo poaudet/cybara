@@ -51,8 +51,9 @@
     "@xmldom/xmldom": "0.8.15",
     "zod": "4.6.7",
     "node-forge": "1.4.3",
-    "glob": "14.0.3",
-    "minimatch": "11.0.4"
+    "glob": "14.0.6",
+    "minimatch": "11.0.12",
+    "css-what": "8.1.0"
   },
   "patchedDependencies": {
     "@react-native/gradle-plugin@0.85.3": "patches/@react-native%2Fgradle-plugin@0.85.3.patch",
