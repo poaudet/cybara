@@ -47,7 +47,14 @@ function skillListInput(value: unknown): string {
 }
 
 function parseSkillList(value: string): string[] {
-  return [...new Set(value.split(",").map((item) => item.trim()).filter(Boolean))];
+  return [
+    ...new Set(
+      value
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean)
+    ),
+  ];
 }
 
 export function AgentSettingsPanel({
@@ -170,7 +177,10 @@ export function AgentSettingsPanel({
       } else {
         delete nextConfig.image_input;
       }
-      const skillPolicy: Record<string, unknown> = { ...agentSkillPolicy(agent), enabled: skillsEnabled };
+      const skillPolicy: Record<string, unknown> = {
+        ...agentSkillPolicy(agent),
+        enabled: skillsEnabled,
+      };
       const allow = parseSkillList(allowedSkills);
       const deny = parseSkillList(deniedSkills);
       if (allow.length) skillPolicy.allow = allow;

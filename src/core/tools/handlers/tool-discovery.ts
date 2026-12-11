@@ -1,11 +1,7 @@
 import { executeTool, toolSchemas } from "./index";
 import { getToolSchemasForLLM, type ToolContext } from "../index";
 import { mcpManager } from "../../mcp";
-import {
-  executeSkill,
-  filterSkillsByPolicy,
-  loadEligibleSkills,
-} from "../../skills/index";
+import { executeSkill, filterSkillsByPolicy, loadEligibleSkills } from "../../skills/index";
 
 export interface InventoryEntry {
   name: string;

@@ -28,21 +28,15 @@ describe("per-agent skill policy", () => {
       filterSkillsByPolicy(entries, {
         allow: ["alpha", "beta"],
         deny: ["beta"],
-      }),
+      })
     ).toEqual([entries[0]]);
   });
 
   test("cannot re-enable skills blocked by global eligibility", () => {
     const entries = [skill("Release QA")];
-    const globallyEligible = filterEligibleSkills(
-      entries,
-      createEligibilityContext(),
-      {
-        entries: { "Release QA": { enabled: false } },
-      },
-    );
-    expect(
-      filterSkillsByPolicy(globallyEligible, { allow: ["release-qa"] }),
-    ).toEqual([]);
+    const globallyEligible = filterEligibleSkills(entries, createEligibilityContext(), {
+      entries: { "Release QA": { enabled: false } },
+    });
+    expect(filterSkillsByPolicy(globallyEligible, { allow: ["release-qa"] })).toEqual([]);
   });
 });

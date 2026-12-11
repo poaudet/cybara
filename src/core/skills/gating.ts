@@ -248,7 +248,11 @@ export function filterSkillsByPolicy<T extends { name: string } | { skill: { nam
   policy: { enabled?: boolean; allow?: string[]; deny?: string[] } = {}
 ): T[] {
   if (policy.enabled === false) return [];
-  const normalize = (name: string) => name.trim().toLowerCase().replace(/[\s_]+/g, "-");
+  const normalize = (name: string) =>
+    name
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_]+/g, "-");
   const allow = policy.allow === undefined ? undefined : new Set(policy.allow.map(normalize));
   const deny = new Set((policy.deny ?? []).map(normalize));
   return entries.filter((entry) => {

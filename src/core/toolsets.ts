@@ -441,8 +441,11 @@ export function resolveAgentToolPolicy(
   const skillPolicyValue = config.skill_policy ?? config.skillPolicy;
   if (
     skillPolicyValue !== undefined &&
-    (typeof skillPolicyValue !== "object" || skillPolicyValue === null || Array.isArray(skillPolicyValue))
-  ) return invalidPolicy("invalid skill policy");
+    (typeof skillPolicyValue !== "object" ||
+      skillPolicyValue === null ||
+      Array.isArray(skillPolicyValue))
+  )
+    return invalidPolicy("invalid skill policy");
   const skillPolicy = (skillPolicyValue ?? {}) as Record<string, unknown>;
   const validSkillList = (value: unknown): value is string[] =>
     Array.isArray(value) &&
@@ -451,7 +454,8 @@ export function resolveAgentToolPolicy(
     (skillPolicy.enabled !== undefined && typeof skillPolicy.enabled !== "boolean") ||
     (skillPolicy.allow !== undefined && !validSkillList(skillPolicy.allow)) ||
     (skillPolicy.deny !== undefined && !validSkillList(skillPolicy.deny))
-  ) return invalidPolicy("invalid skill policy");
+  )
+    return invalidPolicy("invalid skill policy");
 
   const combineSkillAllow = (left?: string[], right?: string[]): string[] | undefined => {
     if (left === undefined) return right?.map((name) => name.trim());
@@ -459,13 +463,24 @@ export function resolveAgentToolPolicy(
     const rightNames = new Set(right.map((name) => name.trim().toLowerCase()));
     return left.map((name) => name.trim()).filter((name) => rightNames.has(name.toLowerCase()));
   };
-  const allowedSkillNames = combineSkillAllow(customProfile?.skillsAllow, skillPolicy.allow as string[] | undefined);
-  const deniedSkillNames = [...new Set([
-    ...(customProfile?.skillsDeny ?? []),
-    ...((skillPolicy.deny as string[] | undefined) ?? []),
-  ].map((name) => name.trim()))];
+  const allowedSkillNames = combineSkillAllow(
+    customProfile?.skillsAllow,
+    skillPolicy.allow as string[] | undefined
+  );
+  const deniedSkillNames = [
+    ...new Set(
+      [
+        ...(customProfile?.skillsDeny ?? []),
+        ...((skillPolicy.deny as string[] | undefined) ?? []),
+      ].map((name) => name.trim())
+    ),
+  ];
   const skillsEnabled = customProfile?.skillsEnabled !== false && skillPolicy.enabled !== false;
-  const normalizeSkillName = (name: string) => name.trim().toLowerCase().replace(/[\s_]+/g, "-");
+  const normalizeSkillName = (name: string) =>
+    name
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_]+/g, "-");
   const allowedSkillSet =
     allowedSkillNames === undefined
       ? undefined
@@ -477,7 +492,9 @@ export function resolveAgentToolPolicy(
     if (
       !skillsEnabled ||
       deniedSkillSet.has(toolName) ||
-      (tool.name !== "skill_load" && allowedSkillSet !== undefined && !allowedSkillSet.has(toolName))
+      (tool.name !== "skill_load" &&
+        allowedSkillSet !== undefined &&
+        !allowedSkillSet.has(toolName))
     ) {
       allowed.delete(tool.name);
     }
@@ -542,10 +559,9 @@ export function resolveAgentToolPolicy(
           ? customDynamicEnabled && customProfile.mcpEnabled
           : dynamicSetting === true ||
             (dynamicSetting !== false && !explicitSelection && profile !== "safe"),
-    allowSkills:
-      !skillsEnabled
-        ? false
-        : profile === "mcp_operator"
+    allowSkills: !skillsEnabled
+      ? false
+      : profile === "mcp_operator"
         ? false
         : customProfile
           ? customDynamicEnabled && customProfile.skillsEnabled
