@@ -1,5 +1,5 @@
 {
-  version = "1.0.2617";
+  version = "1.0.2620";
   hashes = {
     "x86_64-linux" = "sha256-";
     "aarch64-linux" = "sha256-";
