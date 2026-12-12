@@ -230,9 +230,17 @@ describe("app release surface wiring", () => {
     const dockerfile = read("packaging/docker/Dockerfile");
 
     expect(dockerfile).toContain("COPY bin/ /tmp/cybara-bin/");
-    expect(dockerfile).toContain("amd64) cli_arch=x64");
-    expect(dockerfile).toContain("arm64) cli_arch=arm64");
+    expect(dockerfile).toContain("amd64) cli_arch=x64-musl");
+    expect(dockerfile).toContain("arm64) cli_arch=arm64-musl");
     expect(dockerfile).toContain("/usr/local/bin/cybara");
+    expect(dockerfile).toContain("libgcc libstdc++");
+
+    const workflow = read(".github/workflows/release.yml");
+    expect(workflow).toContain("target: bun-linux-x64-musl");
+    expect(workflow).toContain("artifact: cybara-linux-x64-musl");
+    expect(workflow).toContain("target: bun-linux-arm64-musl");
+    expect(workflow).toContain("artifact: cybara-linux-arm64-musl");
+    expect(workflow).toContain("pattern: cybara-linux-*-musl");
   });
 
   test("CLI release binaries embed the UI for every supported OS and architecture", () => {
