@@ -458,69 +458,56 @@ try {
     db.exec("ALTER TABLE providers ADD COLUMN settings TEXT");
     console.error("[Database] Migration: Added settings column to providers");
   } catch {}
-
   try {
     db.exec("ALTER TABLE agents ADD COLUMN fallback_provider_id TEXT");
     console.error("[Database] Migration: Added fallback_provider_id column");
   } catch {}
-
   try {
     db.exec("ALTER TABLE agents ADD COLUMN fallback_model TEXT");
     console.error("[Database] Migration: Added fallback_model column");
   } catch {}
-
   try {
     db.exec("ALTER TABLE chat_sessions ADD COLUMN workspace_dir TEXT");
     console.error("[Database] Migration: Added workspace_dir column to chat_sessions");
   } catch {}
-
   try {
     db.exec("ALTER TABLE chat_sessions ADD COLUMN parent_session_id TEXT");
     console.error("[Database] Migration: Added parent_session_id column to chat_sessions");
   } catch {}
-
   try {
     db.exec("ALTER TABLE chat_sessions ADD COLUMN title TEXT");
     console.error("[Database] Migration: Added title column to chat_sessions");
   } catch {}
-
   try {
     db.exec("ALTER TABLE chat_sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0");
     console.error("[Database] Migration: Added pinned column to chat_sessions");
   } catch {}
-
   try {
     db.exec("ALTER TABLE chat_sessions ADD COLUMN context_state TEXT");
     console.error("[Database] Migration: Added context_state column to chat_sessions");
   } catch {}
-
   try {
     db.exec("ALTER TABLE session_messages ADD COLUMN ordinal INTEGER");
     console.error("[Database] Migration: Added logical ordinal to session_messages");
   } catch {}
-
   try {
     db.exec("UPDATE session_messages SET ordinal = rowid WHERE ordinal IS NULL");
     db.exec(
       "CREATE INDEX IF NOT EXISTS idx_session_messages_session_order ON session_messages(session_id, ordinal, id)"
     );
   } catch {}
-
   try {
     db.exec("ALTER TABLE chat_sessions ADD COLUMN use_model_router INTEGER NOT NULL DEFAULT 0");
     console.error("[Database] Migration: Added use_model_router column to chat_sessions");
   } catch {}
-
   try {
     db.exec("ALTER TABLE chat_sessions ADD COLUMN room_config TEXT");
     console.error("[Database] Migration: Added room_config column to chat_sessions");
   } catch {}
-
   try {
     db.exec("ALTER TABLE chat_sessions ADD COLUMN last_read_assistant_message_id TEXT");
     console.error("[Database] Migration: Added session read cursors");
   } catch {}
-
   try {
     const migrationKey = "migration.session_read_cursors_v1";
     const migrated = db.query("SELECT value FROM config WHERE key = ?").get(migrationKey);
@@ -570,7 +557,6 @@ try {
     db.exec("ALTER TABLE mcp_servers ADD COLUMN url TEXT");
     console.error("[Database] Migration: Added url column to mcp_servers");
   } catch {}
-
   try {
     db.exec("ALTER TABLE tasks ADD COLUMN session_id TEXT");
     console.error("[Database] Migration: Added session_id column to tasks");
