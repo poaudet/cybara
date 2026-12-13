@@ -197,6 +197,113 @@ describe("agent manifest", () => {
     ]);
   });
 
+  test("diff matches stable keys when existing config is a JSON string", () => {
+    const manifest = parseAgentManifest(
+      yaml(["version: 1", "agents:", "  - key: managed", "    name: Managed", "    model: next"]),
+      "/tmp/manifest.yaml"
+    );
+    const existing: ExistingManifestAgent[] = [
+      {
+        id: "1",
+        name: "Managed",
+        model: "old",
+        config: JSON.stringify({ _cybara_manifest: { key: "managed", kind: "agent", version: 1 } }),
+      },
+      { id: "2", name: "Manual", config: JSON.stringify({}) },
+    ];
+    expect(diffAgentManifest(manifest, existing)).toEqual([
+      { action: "update", key: "managed", name: "Managed", id: "1", changes: ["model"] },
+    ]);
+  });
+
+  test("diff is unchanged for identical string config", () => {
+    const manifest = parseAgentManifest(
+      yaml(["version: 1", "agents:", "  - key: managed", "    name: Managed", "    model: same"]),
+      "/tmp/manifest.yaml"
+    );
+    const existing: ExistingManifestAgent[] = [
+      {
+        id: "1",
+        name: "Managed",
+        model: "same",
+        config: JSON.stringify({ _cybara_manifest: { key: "managed", kind: "agent", version: 1 } }),
+      },
+    ];
+    expect(diffAgentManifest(manifest, existing)).toEqual([
+      { action: "unchanged", key: "managed", name: "Managed", id: "1" },
+    ]);
+  });
+
+  test("merges string config without dropping unmanaged nested settings", () => {
+    const manifest = parseAgentManifest(
+      yaml([
+        "version: 1",
+        "agents:",
+        "  - key: operator",
+        "    name: Operator",
+        "    config:",
+        "      model_params:",
+        "        reasoning_effort: high",
+      ]),
+      "/tmp/manifest.yaml"
+    );
+    const existing: ExistingManifestAgent = {
+      id: "1",
+      name: "Operator",
+      config: JSON.stringify({ model_params: { temperature: 0.2 }, custom_setting: true }),
+    };
+    expect(buildAgentManifestPayload(manifest.agents[0]!, existing).config).toEqual({
+      model_params: { temperature: 0.2, reasoning_effort: "high" },
+      custom_setting: true,
+      _cybara_manifest: { key: "operator", kind: "agent", version: 1 },
+    });
+  });
+
+  test("export preserves key and config when existing config is a JSON string", () => {
+    const exported = exportAgentManifest([
+      {
+        id: "1",
+        name: "Managed",
+        model: "m1",
+        config: JSON.stringify({
+          custom_setting: true,
+          _cybara_manifest: { key: "managed", kind: "agent", version: 1 },
+        }),
+      },
+    ]);
+    expect(exported.agents).toEqual([
+      expect.objectContaining({
+        key: "managed",
+        name: "Managed",
+        model: "m1",
+        config: { custom_setting: true },
+      }),
+    ]);
+  });
+
+  test("sync payload applied as string config diffs as unchanged (idempotent)", () => {
+    const manifest = parseAgentManifest(
+      yaml(["version: 1", "agents:", "  - key: managed", "    name: Managed", "    model: next"]),
+      "/tmp/manifest.yaml"
+    );
+    const existing: ExistingManifestAgent = {
+      id: "1",
+      name: "Managed",
+      model: "old",
+      config: { _cybara_manifest: { key: "managed", kind: "agent", version: 1 } },
+    };
+    const payload = buildAgentManifestPayload(manifest.agents[0]!, existing);
+    const applied: ExistingManifestAgent = {
+      id: "1",
+      name: "Managed",
+      model: "next",
+      config: JSON.stringify(payload.config),
+    };
+    expect(diffAgentManifest(manifest, [applied])).toEqual([
+      { action: "unchanged", key: "managed", name: "Managed", id: "1" },
+    ]);
+  });
+
   test("merges config without dropping unmanaged nested settings", () => {
     const manifest = parseAgentManifest(
       yaml([
