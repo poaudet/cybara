@@ -64,6 +64,8 @@ import { haptics } from "../lib/haptics";
 import { type AccentKey, accentPalette, colors } from "../theme/liquidGlass";
 import { useThemeControls } from "../theme/ThemeContext";
 import { AgentSettingsPanel } from "./dashboardAgentSettingsPanel";
+import { AgentManifestSheet } from "./dashboardAgentManifestSheet";
+import { AgentPresetsSheet } from "./dashboardAgentPresetsSheet";
 import { MobileComputerUsePanel } from "./dashboardComputerUsePanel";
 import {
   DetailInfoSection,
@@ -380,6 +382,8 @@ export function SurfaceDetailPanel({
   logPageError: string | null;
   refreshSummary: () => void;
 }) {
+  const [manifestOpen, setManifestOpen] = useState(false);
+  const [presetsOpen, setPresetsOpen] = useState(false);
   const meta = surfaceMeta[surface];
   const rows = surfaceRows(surface, summary);
   const endpoint = meta.endpoint ? summary?.availability[meta.endpoint] : undefined;
@@ -395,6 +399,30 @@ export function SurfaceDetailPanel({
 
   return (
     <>
+      {surface === "agents" ? (
+        <StableDetailPanel>
+          <View style={styles.settingsActionRow}>
+            <Pressable onPress={() => setManifestOpen(true)} accessibilityRole="button">
+              <Text style={styles.listTitle}>Agent manifest</Text>
+            </Pressable>
+            <Pressable onPress={() => setPresetsOpen(true)} accessibilityRole="button">
+              <Text style={styles.listTitle}>Agent presets</Text>
+            </Pressable>
+          </View>
+          <AgentManifestSheet
+            api={api}
+            visible={manifestOpen}
+            onClose={() => setManifestOpen(false)}
+            onApplied={refreshSummary}
+          />
+          <AgentPresetsSheet
+            api={api}
+            visible={presetsOpen}
+            onClose={() => setPresetsOpen(false)}
+            onSaved={refreshSummary}
+          />
+        </StableDetailPanel>
+      ) : null}
       {surface === "memory" ? (
         <MemoryRecallCard
           api={api}

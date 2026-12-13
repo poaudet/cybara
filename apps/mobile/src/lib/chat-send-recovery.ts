@@ -32,14 +32,28 @@ function matchesSubmittedMessage(
   );
 }
 
+type RecoveryApi = Pick<CybaraMobileApi, "session" | "pendingChatMessages"> &
+  Partial<Pick<CybaraMobileApi, "sessionStatus">>;
+
 async function mobileChatSubmissionWasReceived(
-  api: Pick<CybaraMobileApi, "session" | "pendingChatMessages">,
-  submission: MobileChatSubmission
+  api: RecoveryApi,
+  submission: MobileChatSubmission,
+  activeRunMayBeSubmission: boolean
 ): Promise<boolean> {
-  const [session, pending] = await Promise.allSettled([
+  const [session, pending, status] = await Promise.allSettled([
     api.session(submission.sessionId),
     api.pendingChatMessages(submission.sessionId),
+    activeRunMayBeSubmission
+      ? (api.sessionStatus?.(submission.sessionId) ?? Promise.resolve(null))
+      : Promise.resolve(null),
   ]);
+  if (
+    status.status === "fulfilled" &&
+    status.value &&
+    (status.value.active === true || status.value.activeSessionIds.includes(submission.sessionId))
+  ) {
+    return true;
+  }
   if (
     session.status === "fulfilled" &&
     session.value.messages.some((message) => matchesSubmittedMessage(message, submission))
@@ -64,11 +78,12 @@ interface MobileChatRecoveryActions {
 }
 
 export async function recoverMobileChatSubmission(
-  api: Pick<CybaraMobileApi, "session" | "pendingChatMessages">,
+  api: RecoveryApi,
   submission: MobileChatSubmission,
-  actions: MobileChatRecoveryActions
+  actions: MobileChatRecoveryActions,
+  activeRunMayBeSubmission = false
 ): Promise<boolean> {
-  if (await mobileChatSubmissionWasReceived(api, submission)) return true;
+  if (await mobileChatSubmissionWasReceived(api, submission, activeRunMayBeSubmission)) return true;
   actions.offerRestore(() => {
     actions.restoreText(submission.message);
     actions.restoreImages(submission.images);

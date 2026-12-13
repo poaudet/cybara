@@ -1,5 +1,6 @@
 import { readAgentExecutionMode, setAgentExecutionMode } from "@/lib/agentExecutionMode";
 import { useState, useRef, useEffect, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Bot, Trash2, Edit2, Image as ImageIcon } from "lucide-react";
 import { Link } from "react-router";
 import { Card, CardContent } from "@/components/ui/Card";
@@ -30,7 +31,14 @@ import {
   supportedReasoningOptions,
 } from "@/lib/reasoning";
 import { buildAgentChatPath } from "./chat/chatRoute";
+import { AgentPresetsModal } from "./AgentPresetsModal";
+import { AgentManifestModal } from "./AgentManifestModal";
 import type { Agent, AgentSummary, ProviderAccountPool } from "@/types";
+import {
+  readSkillPolicy,
+  skillListText,
+  updateSkillPolicy,
+} from "../../../shared/agent-skill-policy";
 
 const POOL_TARGET_PREFIX = "pool:";
 
@@ -112,6 +120,14 @@ function buildConfig(formData: FormData, existing?: unknown): Record<string, unk
     delete config.model_params;
   }
   config.tool_profile = (formData.get("tool_profile") as string) || "full";
+  config.skill_policy = updateSkillPolicy(
+    readSkillPolicy(config),
+    formData.get("skills_enabled") !== "disabled",
+    String(formData.get("skill_allow_mode") || "all"),
+    String(formData.get("allowed_skills") || ""),
+    String(formData.get("denied_skills") || "")
+  );
+  delete config.skillPolicy;
   const imageInput = (formData.get("image_input") as string) || "auto";
   if (imageInput === "enabled" || imageInput === "disabled") {
     config.image_input = imageInput;
@@ -143,8 +159,12 @@ function formatContextTokens(tokens: number | null | undefined): string {
 }
 
 export function Agents() {
+  const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [manifestOpen, setManifestOpen] = useState(false);
+  const [presetsVersion, setPresetsVersion] = useState(0);
   const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
   const [deletingAgent, setDeletingAgent] = useState<AgentSummary | null>(null);
 
@@ -185,7 +205,7 @@ export function Agents() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [presetsVersion]);
 
   const availableModels = Array.from(
     new Set((providers ?? []).flatMap((p) => (Array.isArray(p.models) ? p.models : [])))
@@ -222,6 +242,7 @@ export function Agents() {
         model: formData.get("model") as string,
         provider_id: formData.get("provider_id") as string,
         provider_pool_id: formData.get("provider_pool_id") as string,
+        fallback_model: formData.get("fallback_model") as string,
         system_prompt: formData.get("system_prompt") as string,
         config: buildConfig(formData),
       });
@@ -252,6 +273,7 @@ export function Agents() {
           model: formData.get("model") as string,
           provider_id: formData.get("provider_id") as string,
           provider_pool_id: formData.get("provider_pool_id") as string,
+          fallback_model: formData.get("fallback_model") as string,
           system_prompt: formData.get("system_prompt") as string,
           config: buildConfig(formData, editingAgent.config),
         },
@@ -298,6 +320,12 @@ export function Agents() {
               />
             </div>
           )}
+          <Button variant="ghost" onClick={() => setPresetsOpen(true)}>
+            Agent presets
+          </Button>
+          <Button variant="ghost" onClick={() => setManifestOpen(true)}>
+            Agent manifest
+          </Button>
           <Button onClick={() => setIsCreateModalOpen(true)}>Create Agent</Button>
         </div>
       </div>
@@ -349,6 +377,21 @@ export function Agents() {
         </div>
       )}
 
+      <AgentPresetsModal
+        isOpen={presetsOpen}
+        onClose={() => setPresetsOpen(false)}
+        onSaved={() => setPresetsVersion((version) => version + 1)}
+      />
+      <AgentManifestModal
+        isOpen={manifestOpen}
+        onClose={() => setManifestOpen(false)}
+        onApplied={() => {
+          setPresetsVersion((version) => version + 1);
+          void queryClient.invalidateQueries({ queryKey: ["agents"] });
+          void queryClient.invalidateQueries({ queryKey: ["bots"] });
+          void queryClient.invalidateQueries({ queryKey: ["tasks"] });
+        }}
+      />
       <AgentModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
@@ -529,6 +572,8 @@ function AgentModal({
   const [customModel, setCustomModel] = useState("");
   const [useCustomModel, setUseCustomModel] = useState(false);
   const [imageInputMode, setImageInputMode] = useState(agentImageInputMode(initialData?.config));
+  const [skillAllowMode, setSkillAllowMode] = useState("all");
+  const skillPolicy = readSkillPolicy(parseAgentConfig(initialData?.config));
   const { data: models, isLoading: modelsLoading } = useProviderModels(selectedProvider);
 
   const providerChangedRef = useRef(false);
@@ -552,6 +597,7 @@ function AgentModal({
       setCustomModel("");
       setUseCustomModel(false);
       setImageInputMode(agentImageInputMode(initialData?.config));
+      setSkillAllowMode(Array.isArray(skillPolicy.allow) ? "list" : "all");
       providerChangedRef.current = false;
     }
   }, [isOpen, initialData, providers]);
@@ -674,6 +720,14 @@ function AgentModal({
 
           <input type="hidden" name="model" value={useCustomModel ? customModel : selectedModel} />
 
+          <Input
+            label="Fallback model on rate limit"
+            name="fallback_model"
+            defaultValue={initialData?.fallback_model || ""}
+            placeholder="Disabled"
+            helperText="Retry on the same provider when the primary model is rate limited before tools run."
+          />
+
           <Select
             label="Reasoning Effort"
             name="reasoning_effort"
@@ -685,7 +739,48 @@ function AgentModal({
             label="Tool Profile"
             name="tool_profile"
             defaultValue={initialData ? agentToolProfile(initialData) : "full"}
-            options={toolProfileOptions}
+            options={
+              initialData &&
+              !toolProfileOptions.some((option) => option.value === agentToolProfile(initialData))
+                ? [
+                    ...toolProfileOptions,
+                    { value: agentToolProfile(initialData), label: agentToolProfile(initialData) },
+                  ]
+                : toolProfileOptions
+            }
+          />
+
+          <Select
+            label="Skills"
+            name="skills_enabled"
+            defaultValue={skillPolicy.enabled === false ? "disabled" : "enabled"}
+            options={[
+              { value: "enabled", label: "Enabled" },
+              { value: "disabled", label: "Disabled" },
+            ]}
+          />
+          <Select
+            label="Skill allowlist"
+            name="skill_allow_mode"
+            value={skillAllowMode}
+            onChange={setSkillAllowMode}
+            options={[
+              { value: "all", label: "All eligible skills" },
+              { value: "list", label: "Only listed skills" },
+            ]}
+          />
+          <Input
+            label="Allowed skills"
+            name="allowed_skills"
+            defaultValue={skillListText(skillPolicy.allow)}
+            disabled={skillAllowMode === "all"}
+            helperText="Comma-separated names. An empty list allows no skills."
+          />
+          <Input
+            label="Denied skills"
+            name="denied_skills"
+            defaultValue={skillListText(skillPolicy.deny)}
+            helperText="Comma-separated names. Deny takes precedence."
           />
 
           <div className="space-y-1.5">

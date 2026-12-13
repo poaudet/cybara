@@ -29,4 +29,10 @@ describe("mobile API normalizers", () => {
     expect(normalizeAgent({ id: "bot-1", name: "Scout", is_bot: true }).is_bot).toBe(true);
     expect(normalizeAgent({ id: "agent-1", name: "Coder" }).is_bot).toBeUndefined();
   });
+
+  test("preserves the fallback model from the gateway", () => {
+    expect(normalizeAgent({ id: "agent-1", fallback_model: "backup" }).fallback_model).toBe(
+      "backup"
+    );
+  });
 });

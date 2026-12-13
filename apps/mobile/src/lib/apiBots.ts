@@ -1,7 +1,5 @@
 import type { CybaraMobileApi } from "./api";
 import { asRecord, normalizeArrayResponse, readNumber, readString } from "./apiNormalizeUtils";
-import type { BotRoleId } from "cybara-shared/bot-roles";
-import { isBotRoleId } from "cybara-shared/bot-roles";
 import { isRoomDiscussionMode, type RoomDiscussionMode } from "cybara-shared/room-mode";
 
 export interface MobileBotSummary {
@@ -9,10 +7,15 @@ export interface MobileBotSummary {
   name: string;
   title: string;
   description: string;
-  role: BotRoleId | null;
+  role: string | null;
   hidden: boolean;
   pinned: boolean;
   model?: string;
+  fallbackModel?: string;
+  systemPrompt?: string;
+  type?: string;
+  toolProfile?: string;
+  manifestKey?: string;
   provider?: string;
   providerId?: string;
   status?: string;
@@ -50,19 +53,26 @@ export interface MobileRoomSummary extends MobileRoomConfig {
 }
 
 export interface MobileBotRoleOption {
-  id: BotRoleId;
+  id: string;
   title: string;
   description: string;
+  focus: string;
 }
 
 export interface CreateMobileBotInput {
   name: string;
-  role?: BotRoleId | null;
+  role?: string | null;
   title?: string;
   description?: string;
   baseAgentId?: string;
   model?: string;
+  fallbackModel?: string;
+  systemPrompt?: string;
   providerId?: string;
+  type?: string;
+  memoryEnabled?: boolean;
+  manifestKey?: string;
+  config?: Record<string, unknown>;
 }
 
 export interface CreateMobileRoomInput {
@@ -124,10 +134,20 @@ export function normalizeMobileBot(value: unknown, index = 0): MobileBotSummary 
     name: readString(record, ["name"]) || "Bot",
     title: readString(record, ["title"]) || "Assistant",
     description: readString(record, ["description"]) || "",
-    role: isBotRoleId(role) ? role : null,
+    role: role || null,
     hidden: record?.hidden === true,
     pinned: record?.pinned === true,
     model: readString(record, ["model"]),
+    fallbackModel: readString(record, ["fallback_model", "fallbackModel"]),
+    systemPrompt:
+      typeof record?.system_prompt === "string"
+        ? record.system_prompt
+        : typeof record?.systemPrompt === "string"
+          ? record.systemPrompt
+          : undefined,
+    type: readString(record, ["type"]),
+    toolProfile: readString(record, ["tool_profile", "toolProfile"]),
+    manifestKey: readString(record, ["manifest_key", "manifestKey"]),
     provider: readString(record, ["provider"]),
     providerId: readString(record, ["provider_id", "providerId"]),
     status: readString(record, ["status"]),
@@ -157,12 +177,13 @@ export async function listMobileBotRoles(api: CybaraMobileApi): Promise<MobileBo
   return normalizeArrayResponse(response.roles, ["roles"]).flatMap((entry) => {
     const record = asRecord(entry);
     const id = readString(record, ["id"]);
-    if (!isBotRoleId(id)) return [];
+    if (!id) return [];
     return [
       {
         id,
         title: readString(record, ["title"]) || id,
         description: readString(record, ["description"]) || "",
+        focus: readString(record, ["focus"]) || "",
       },
     ];
   });
@@ -181,6 +202,12 @@ export async function createMobileBot(
       description: input.description,
       base_agent_id: input.baseAgentId,
       model: input.model,
+      fallback_model: input.fallbackModel,
+      system_prompt: input.systemPrompt,
+      type: input.type,
+      memory_enabled: input.memoryEnabled,
+      manifest_key: input.manifestKey,
+      config: input.config,
       provider_id: input.providerId,
     }),
   });
@@ -192,19 +219,31 @@ export async function updateMobileBot(
   id: string,
   input: Partial<CreateMobileBotInput> & { hidden?: boolean; pinned?: boolean }
 ): Promise<MobileBotSummary> {
-  const response = await api.request<{ bot?: unknown }>(`/api/bots/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    body: JSON.stringify({
-      name: input.name,
-      role: input.role,
-      title: input.title,
-      description: input.description,
-      hidden: input.hidden,
-      pinned: input.pinned,
-      model: input.model,
-      provider_id: input.providerId,
-    }),
-  });
+  const response = await api.request<{ success?: boolean; error?: string; bot?: unknown }>(
+    `/api/bots/${encodeURIComponent(id)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        name: input.name,
+        role: input.role,
+        title: input.title,
+        description: input.description,
+        hidden: input.hidden,
+        pinned: input.pinned,
+        model: input.model,
+        fallback_model: input.fallbackModel,
+        system_prompt: input.systemPrompt,
+        type: input.type,
+        memory_enabled: input.memoryEnabled,
+        manifest_key: input.manifestKey,
+        config: input.config,
+        provider_id: input.providerId,
+      }),
+    }
+  );
+  if (response.success === false || !asRecord(response.bot)) {
+    throw new Error(response.error || "The gateway did not update this bot.");
+  }
   return normalizeMobileBot(response.bot);
 }
 

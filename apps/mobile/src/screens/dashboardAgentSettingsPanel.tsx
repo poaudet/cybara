@@ -18,6 +18,13 @@ import {
 } from "./dashboardControls";
 import { LoadingState } from "./dashboardPrimitives";
 import { styles } from "./dashboardStyles";
+import { AgentPresetsSheet } from "./dashboardAgentPresetsSheet";
+import {
+  readSkillPolicy,
+  skillListText,
+  updateSkillPolicy,
+} from "cybara-shared/agent-skill-policy";
+import { updateAgentRuntimeLimits } from "cybara-shared/agent-runtime-limits";
 
 const agentTypeOptions = ["main", "research", "coder", "planner", "ops", "worker"] as const;
 
@@ -33,28 +40,11 @@ function agentImageStatusLabel(agent: AgentSummary): string {
   return `Images auto ${agent.supports_images ? "on" : "off"}`;
 }
 
-function agentSkillPolicy(agent: AgentSummary): Record<string, unknown> {
-  const value = agent.config?.skill_policy;
+function agentModelParams(agent: AgentSummary): Record<string, unknown> {
+  const value = agent.config?.model_params;
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
-}
-
-function skillListInput(value: unknown): string {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string").join(", ")
-    : "";
-}
-
-function parseSkillList(value: string): string[] {
-  return [
-    ...new Set(
-      value
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean)
-    ),
-  ];
 }
 
 export function AgentSettingsPanel({
@@ -85,20 +75,27 @@ export function AgentSettingsPanel({
   const [type, setType] = useState(agent.type || "main");
   const [providerId, setProviderId] = useState(agentProviderId(agent));
   const [model, setModel] = useState(agent.model || "");
+  const [fallbackModel, setFallbackModel] = useState(agent.fallback_model || "");
   const [systemPrompt, setSystemPrompt] = useState(agent.system_prompt || "");
   const [toolProfile, setToolProfile] = useState(
     typeof agent.config?.tool_profile === "string" ? agent.config.tool_profile : "full"
   );
   const [imageInput, setImageInput] = useState(agentImageInputMode(agent));
-  const [skillsEnabled, setSkillsEnabled] = useState(agentSkillPolicy(agent).enabled !== false);
-  const [allowedSkills, setAllowedSkills] = useState(skillListInput(agentSkillPolicy(agent).allow));
-  const [deniedSkills, setDeniedSkills] = useState(skillListInput(agentSkillPolicy(agent).deny));
+  const [skillsEnabled, setSkillsEnabled] = useState(
+    readSkillPolicy(agent.config ?? {}).enabled !== false
+  );
+  const [skillAllowMode, setSkillAllowMode] = useState("all");
+  const [allowedSkills, setAllowedSkills] = useState("");
+  const [deniedSkills, setDeniedSkills] = useState("");
   const [maxContextTokens, setMaxContextTokens] = useState(
     typeof agent.config?.max_context_tokens === "number"
       ? String(agent.config.max_context_tokens)
       : ""
   );
+  const [maxToolIterations, setMaxToolIterations] = useState("");
+  const [maxRuntime, setMaxRuntime] = useState("");
   const [saving, setSaving] = useState(false);
+  const [presetsOpen, setPresetsOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const providerOptions = summary?.providers ?? [];
 
@@ -132,23 +129,28 @@ export function AgentSettingsPanel({
     setType(agent.type || "main");
     setProviderId(agentProviderId(agent));
     setModel(agent.model || "");
+    setFallbackModel(agent.fallback_model || "");
     setSystemPrompt(agent.system_prompt || "");
     setToolProfile(
       typeof agent.config?.tool_profile === "string" ? agent.config.tool_profile : "full"
     );
     setImageInput(agentImageInputMode(agent));
-    const skillPolicy = agentSkillPolicy(agent);
+    const skillPolicy = readSkillPolicy(agent.config ?? {});
     setSkillsEnabled(skillPolicy.enabled !== false);
-    setAllowedSkills(skillListInput(skillPolicy.allow));
-    setDeniedSkills(skillListInput(skillPolicy.deny));
+    setSkillAllowMode(Array.isArray(skillPolicy.allow) ? "list" : "all");
+    setAllowedSkills(skillListText(skillPolicy.allow));
+    setDeniedSkills(skillListText(skillPolicy.deny));
     setMaxContextTokens(
       typeof agent.config?.max_context_tokens === "number"
         ? String(agent.config.max_context_tokens)
         : ""
     );
+    setMaxToolIterations(String(agentModelParams(agent).max_tool_iterations ?? ""));
+    setMaxRuntime(String(agent.config?.max_agentic_runtime_seconds ?? ""));
   }, [
     agent.id,
     agent.model,
+    agent.fallback_model,
     agent.name,
     agent.provider,
     agent.provider_id,
@@ -165,7 +167,11 @@ export function AgentSettingsPanel({
     }
     setSaving(true);
     try {
-      const nextConfig: Record<string, unknown> = { ...(agent.config ?? {}) };
+      const nextConfig = updateAgentRuntimeLimits(
+        agent.config ?? {},
+        maxToolIterations,
+        maxRuntime
+      );
       const contextTokens = Number.parseInt(maxContextTokens.trim(), 10);
       if (Number.isFinite(contextTokens) && contextTokens > 0) {
         nextConfig.max_context_tokens = Math.max(1, Math.floor(contextTokens));
@@ -177,22 +183,20 @@ export function AgentSettingsPanel({
       } else {
         delete nextConfig.image_input;
       }
-      const skillPolicy: Record<string, unknown> = {
-        ...agentSkillPolicy(agent),
-        enabled: skillsEnabled,
-      };
-      const allow = parseSkillList(allowedSkills);
-      const deny = parseSkillList(deniedSkills);
-      if (allow.length) skillPolicy.allow = allow;
-      else delete skillPolicy.allow;
-      if (deny.length) skillPolicy.deny = deny;
-      else delete skillPolicy.deny;
-      nextConfig.skill_policy = skillPolicy;
+      nextConfig.skill_policy = updateSkillPolicy(
+        readSkillPolicy(nextConfig),
+        skillsEnabled,
+        skillAllowMode,
+        allowedSkills,
+        deniedSkills
+      );
+      delete nextConfig.skillPolicy;
       const updated = await api.updateAgent(agent.id, {
         name: trimmedName,
         type,
         provider_id: providerId || undefined,
         model: model.trim() || undefined,
+        fallback_model: fallbackModel.trim(),
         system_prompt: systemPrompt,
         config: { ...nextConfig, tool_profile: toolProfile },
       });
@@ -286,6 +290,13 @@ export function AgentSettingsPanel({
             placeholder="Model name"
             value={model}
           />
+          <SettingsTextField
+            help="Retry on the same provider when the primary model is rate limited before tools run. Leave empty to disable."
+            label="Fallback model on rate limit"
+            onChangeText={setFallbackModel}
+            placeholder="Disabled"
+            value={fallbackModel}
+          />
           <SettingSelector
             label="Tool profile"
             variant="menu"
@@ -294,6 +305,48 @@ export function AgentSettingsPanel({
               { label: "Coding", value: "coding" },
               { label: "Research", value: "research" },
               { label: "Read only", value: "safe" },
+              { label: "MCP Operator", value: "mcp_operator" },
+              { label: "Planning", value: "planning" },
+              { label: "Operations", value: "ops" },
+              { label: "Conversation", value: "conversation" },
+              ...Object.keys(
+                summary?.config?.tool_profiles &&
+                  typeof summary.config.tool_profiles === "object" &&
+                  !Array.isArray(summary.config.tool_profiles)
+                  ? summary.config.tool_profiles
+                  : {}
+              )
+                .filter(
+                  (value) =>
+                    ![
+                      "full",
+                      "coding",
+                      "research",
+                      "safe",
+                      "mcp_operator",
+                      "planning",
+                      "ops",
+                      "conversation",
+                    ].includes(value)
+                )
+                .map((value) => ({ label: value, value })),
+              ...(![
+                "full",
+                "coding",
+                "research",
+                "safe",
+                "mcp_operator",
+                "planning",
+                "ops",
+                "conversation",
+              ].includes(toolProfile) &&
+              !(
+                summary?.config?.tool_profiles &&
+                typeof summary.config.tool_profiles === "object" &&
+                toolProfile in summary.config.tool_profiles
+              )
+                ? [{ label: toolProfile, value: toolProfile }]
+                : []),
             ]}
             selected={toolProfile}
             onSelect={setToolProfile}
@@ -308,13 +361,25 @@ export function AgentSettingsPanel({
             selected={skillsEnabled ? "enabled" : "disabled"}
             onSelect={(value) => setSkillsEnabled(value === "enabled")}
           />
-          <SettingsTextField
-            help="Comma-separated skill names. Blank means all globally eligible skills. See GET /api/skills for names."
-            label="Allowed skills"
-            onChangeText={setAllowedSkills}
-            placeholder="e.g. cybara-configuration, web-research"
-            value={allowedSkills}
+          <SettingSelector
+            label="Skill allowlist"
+            variant="menu"
+            options={[
+              { label: "All eligible skills", value: "all" },
+              { label: "Only listed skills", value: "list" },
+            ]}
+            selected={skillAllowMode}
+            onSelect={setSkillAllowMode}
           />
+          {skillAllowMode === "list" ? (
+            <SettingsTextField
+              help="Comma-separated skill names. An empty list allows no skills."
+              label="Allowed skills"
+              onChangeText={setAllowedSkills}
+              placeholder="e.g. cybara-configuration, web-research"
+              value={allowedSkills}
+            />
+          ) : null}
           <SettingsTextField
             help="Comma-separated skill names excluded for this agent."
             label="Denied skills"
@@ -342,6 +407,20 @@ export function AgentSettingsPanel({
             value={maxContextTokens}
           />
           <SettingsTextField
+            help="Leave empty for the default. Allowed range: 1–500."
+            keyboardType="numeric"
+            label="Max tool iterations"
+            onChangeText={setMaxToolIterations}
+            value={maxToolIterations}
+          />
+          <SettingsTextField
+            help="Leave empty for the default. Allowed range: 1–86400 seconds."
+            keyboardType="numeric"
+            label="Max agent runtime (seconds)"
+            onChangeText={setMaxRuntime}
+            value={maxRuntime}
+          />
+          <SettingsTextField
             help="Used as this agent's operating instructions."
             label="System prompt"
             multiline
@@ -353,6 +432,7 @@ export function AgentSettingsPanel({
       )}
 
       <View style={styles.settingsActionRow}>
+        <DetailActionButton Icon={Bot} label="Agent presets" onPress={() => setPresetsOpen(true)} />
         <DetailActionButton
           Icon={Save}
           busy={saving}
@@ -368,6 +448,12 @@ export function AgentSettingsPanel({
           tone={colors.red}
         />
       </View>
+      <AgentPresetsSheet
+        api={api}
+        visible={presetsOpen}
+        onClose={() => setPresetsOpen(false)}
+        onSaved={refreshSummary}
+      />
     </StableDetailPanel>
   );
 }

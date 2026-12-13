@@ -174,6 +174,10 @@ describe("ChannelManager lifecycle wiring", () => {
       bot_token: "super-secret",
       guild_id: "guild-visible",
       dm_policy: "allowlist",
+      routes: [
+        { match: { chat_type: "group" }, agent_id: "agent-one", secret: "hidden" },
+        { match: { sender_id: "person", secret: "hidden" }, agent_id: "agent-two" },
+      ],
     });
     createdChannelIds.push(channel.id);
 
@@ -186,5 +190,19 @@ describe("ChannelManager lifecycle wiring", () => {
     expect(config.bot_token).toBe("••••••••");
     expect(config.guild_id).toBe("guild-visible");
     expect(config.dm_policy).toBe("allowlist");
+    expect(config.routes).toEqual([
+      { match: { chat_type: "group" }, agent_id: "agent-one" },
+      { match: {}, agent_id: "agent-two" },
+    ]);
+    expect(
+      manager.update(channel.id, {
+        config: { routes: [{ match: { sender_id: "person" }, agent_id: "agent-three" }] },
+      })
+    ).toBe(true);
+    const updated = manager.list().find((entry) => entry.id === channel.id);
+    expect(updated?.config).toMatchObject({
+      bot_token: "••••••••",
+      routes: [{ match: { sender_id: "person" }, agent_id: "agent-three" }],
+    });
   });
 });

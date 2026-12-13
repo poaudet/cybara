@@ -73,11 +73,11 @@ include:
 
 ## Release CI
 
-Automated CI runs the core server and web quality checks only. Mobile Expo exports, native Android/iOS builds, and store uploads are not part of the current release workflow. The app remains buildable locally using the development commands above.
+Tag releases build a signed Android APK and attach it, with SHA-256 checksums, to the draft GitHub Release alongside the CLI. Configure the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` before releasing. Encode the existing keystore as a single-line base64 value; keep the keystore and passwords safe and reuse the same signing key for upgrades. Missing or invalid signing credentials fail the release rather than publishing a debug-signed APK. The workflow does not publish to an app store or build iOS.
 
 ## Push Notification Builds
 
-Remote notifications use Expo Push Service with FCM on Android and APNs on iOS. Native builds require an Expo project and platform credentials before they are releasable:
+Remote notifications use Expo Push Service with FCM on Android and APNs on iOS. Android releases without the optional Expo project and Firebase settings do not support remote push notifications. For notification-enabled builds:
 
 - Set the GitHub Actions secret `EXPO_PROJECT_ID` to the EAS project UUID. The dynamic Expo config writes it to `extra.eas.projectId` for token registration.
 - Download the Android Firebase client configuration for `com.ck.cybara`, encode it with `base64`, and store it as `FIREBASE_GOOGLE_SERVICES_JSON_BASE64`. This is separate from the Google Play publishing service account.

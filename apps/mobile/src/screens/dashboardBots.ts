@@ -1,4 +1,4 @@
-import { BOT_ROLE_PRESETS } from "cybara-shared/bot-roles";
+import { BOT_ROLE_PRESETS, isBotRoleId } from "cybara-shared/bot-roles";
 import { isBotSessionId } from "cybara-shared/bot-mode";
 import { isRoomSessionId, ROOM_MODE_LABELS } from "cybara-shared/room-mode";
 import type { MobileBotSummary, MobileRoomConfig } from "../lib/apiBots";
@@ -56,7 +56,7 @@ export function filterMobileBots(
 }
 
 export function botRoleLabel(bot: Pick<MobileBotSummary, "role" | "title">): string {
-  if (bot.role && BOT_ROLE_PRESETS[bot.role]) return BOT_ROLE_PRESETS[bot.role].title;
+  if (isBotRoleId(bot.role)) return BOT_ROLE_PRESETS[bot.role].title;
   return bot.title;
 }
 

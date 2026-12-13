@@ -98,6 +98,7 @@ import {
   type WalletTokenChain,
 } from "../lib/api";
 import { gatewayActionError } from "./dashboardActionError";
+import { parseChannelRoutes } from "cybara-shared/channel-routing-editor";
 import type { GatewayProfile } from "../lib/connection";
 import {
   clearMobilePushNotifications,
@@ -829,6 +830,10 @@ export function ChannelSettingsPanel({
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [selectedAgentId, setSelectedAgentId] = useState(itemAgentId);
   const [useModelRouter, setUseModelRouter] = useState(itemUsesModelRouter);
+  const [routes, setRoutes] = useState(
+    JSON.stringify("routes" in item ? (item.routes ?? []) : [], null, 2)
+  );
+  const [routesEdited, setRoutesEdited] = useState(false);
   const [modelRouterEnabled, setModelRouterEnabled] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -839,6 +844,8 @@ export function ChannelSettingsPanel({
     setEnabled(remoteItemEnabled(item));
     setSelectedAgentId(itemAgentId);
     setUseModelRouter(itemUsesModelRouter);
+    setRoutes(JSON.stringify("routes" in item ? (item.routes ?? []) : [], null, 2));
+    setRoutesEdited(false);
   }, [item, itemAgentId, itemUsesModelRouter]);
 
   useEffect(() => {
@@ -875,6 +882,7 @@ export function ChannelSettingsPanel({
         config: {
           agent_id: useModelRouter ? null : selectedAgentId || null,
           use_model_router: useModelRouter && modelRouterEnabled,
+          ...(routesEdited ? { routes: parseChannelRoutes(routes) } : {}),
         },
       });
       if (result.success === false) throw new Error("The gateway did not save this channel.");
@@ -983,6 +991,16 @@ export function ChannelSettingsPanel({
           ]}
           selected={useModelRouter ? CHANNEL_MODEL_ROUTER_SELECTOR_VALUE : selectedAgentId}
           variant="menu"
+        />
+        <SettingsTextField
+          label="Ordered routing rules"
+          help='JSON array, first match wins. Example: [{"match":{"chat_type":"group"},"agent_id":"agent-id"}]. Match fields: chat_type, chat_id, sender_id.'
+          multiline
+          value={routes}
+          onChangeText={(value) => {
+            setRoutes(value);
+            setRoutesEdited(true);
+          }}
         />
       </View>
 

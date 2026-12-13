@@ -175,6 +175,7 @@ export interface AgentSummary {
   provider?: string;
   provider_id?: string;
   provider_type?: string;
+  fallback_model?: string;
   system_prompt?: string;
   reasoning_effort?: "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
   reasoning_mode?: "adaptive" | "binary" | "effort";
@@ -206,6 +207,7 @@ export interface AgentUpdatePayload {
   type?: string;
   model?: string;
   provider_id?: string;
+  fallback_model?: string;
   system_prompt?: string;
   config?: Record<string, unknown>;
 }
@@ -306,6 +308,7 @@ export interface GatewayAuthSettings {
   configuredPort?: number;
   portForced?: boolean;
   rateLimits?: Record<string, { windowMs: number; maxRequests: number }>;
+  mcpHttpAllowlist?: string[];
 }
 
 export interface GatewayRemoteAccessSettings {
@@ -765,6 +768,7 @@ export interface RemoteItemSummary {
   enabled?: boolean;
   agentId?: string;
   useModelRouter?: boolean;
+  routes?: unknown;
   fields?: Array<{ label: string; value: string }>;
 }
 

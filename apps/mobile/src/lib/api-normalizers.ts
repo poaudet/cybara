@@ -240,6 +240,7 @@ export function normalizeRemoteItems(
       enabled,
       agentId,
       useModelRouter,
+      routes: itemConfig?.routes,
       fields: detailFields(record),
     };
   });
@@ -1105,6 +1106,7 @@ export function normalizeAgent(agent: unknown, index = 0): AgentSummary {
     provider: providerId,
     provider_id: providerId,
     provider_type: providerType,
+    fallback_model: readString(record, ["fallback_model", "fallbackModel"]),
     system_prompt: readString(record, ["system_prompt", "systemPrompt"]),
     reasoning_effort: ["minimal", "low", "medium", "high", "xhigh", "max"].includes(
       reasoningEffort ?? ""

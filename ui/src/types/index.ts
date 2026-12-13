@@ -9,6 +9,7 @@ export interface Agent {
   provider_pool_id?: string;
   provider_pool_name?: string;
   fallback_provider_id?: string;
+  fallback_model?: string | null;
   type?: string;
   status?: "active" | "inactive" | "idle" | "running" | "stopped";
   systemPrompt?: string;
@@ -35,6 +36,7 @@ export interface AgentSummary {
   provider_pool_id?: string;
   provider_pool_name?: string;
   fallback_provider_id?: string;
+  fallback_model?: string | null;
   status?: Agent["status"];
   created_at?: string;
   reasoning_effort?: AgentReasoningEffort | null;
@@ -61,9 +63,11 @@ export interface BotRosterItem {
   provider_id?: string;
   provider_pool_id?: string | null;
   fallback_provider_id?: string;
+  fallback_model?: string | null;
   type?: string;
   tool_profile?: string;
   manifest_key?: string | null;
+  system_prompt?: string;
   status?: Agent["status"];
   mention_handle?: string;
   tools?: string[];

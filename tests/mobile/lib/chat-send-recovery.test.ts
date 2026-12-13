@@ -108,6 +108,70 @@ describe("mobile chat send recovery", () => {
     }
   });
 
+  test("a timed-out request while the agent is still running keeps the composer empty", async () => {
+    const composer = createComposerHarness();
+    const gateway = {
+      ...createGateway(),
+      sessionStatus: async () => ({ active: true, activeSessions: [], activeSessionIds: ["s1"] }),
+    };
+    const received = await recoverMobileChatSubmission(gateway, submission, composer.actions, true);
+    expect(received).toBe(true);
+    expect(composer.draft()).toBe("");
+    expect(composer.restores).toHaveLength(0);
+  });
+
+  test("a 524 with a running gateway session keeps the prompt out of the composer", async () => {
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request) {
+        const path = new URL(request.url).pathname;
+        if (path === "/api/chat") return new Response("Timeout", { status: 524 });
+        if (path === "/api/sessions/s1") return Response.json({ id: "s1", messages: [] });
+        if (path === "/api/chat/sessions/s1/pending") {
+          return Response.json({ pendingMessages: [] });
+        }
+        if (path === "/api/status/sessions") {
+          return Response.json({ active: true, activeSessionIds: ["s1"], activeSessions: [] });
+        }
+        return new Response(null, { status: 404 });
+      },
+    });
+    try {
+      const api = new CybaraMobileApi({
+        id: "test",
+        name: "Test gateway",
+        baseUrl: server.url.origin,
+        apiKey: "test-key",
+        createdAt: "2026-09-11T00:00:00.000Z",
+      });
+      const composer = createComposerHarness();
+      await expect(api.sendChat({ sessionId: "s1", message: submission.message })).rejects.toThrow(
+        "524"
+      );
+      expect(await recoverMobileChatSubmission(api, submission, composer.actions, true)).toBe(true);
+      expect(composer.draft()).toBe("");
+      expect(composer.restores).toHaveLength(0);
+    } finally {
+      await server.stop(true);
+    }
+  });
+
+  test("an unrelated active run does not confirm a queued submission", async () => {
+    const composer = createComposerHarness();
+    const gateway = {
+      ...createGateway(),
+      sessionStatus: async () => ({ active: true, activeSessions: [], activeSessionIds: ["s1"] }),
+    };
+    const received = await recoverMobileChatSubmission(
+      gateway,
+      { ...submission, clientPendingId: "queued" },
+      composer.actions
+    );
+    expect(received).toBe(false);
+    expect(composer.restores).toHaveLength(1);
+  });
+
   test("an unavailable gateway never restores a sent prompt automatically", async () => {
     const composer = createComposerHarness();
     await recoverMobileChatSubmission(

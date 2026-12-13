@@ -51,6 +51,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEffectiveChatAppearance } from "../accessibility/SystemAccessibilityContext";
 import { LiquidGlass } from "../components/LiquidGlass";
 import { MobileBranchPicker } from "../components/MobileBranchPicker";
+import { CybaraApiError } from "../lib/api";
 import type {
   AgentSummary,
   CybaraMobileApi,
@@ -522,7 +523,8 @@ export function SessionDetailPanel({
               ]
             );
           },
-        }
+        },
+        error instanceof CybaraApiError && error.status === 524 && !queuedSend
       );
       if (optimisticPendingMessageId) {
         setPendingMessages((current) =>

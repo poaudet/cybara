@@ -1,4 +1,5 @@
 import type { GatewayProfile } from "./connection";
+import type { ManifestPreview } from "cybara-shared/agent-manifest-api";
 import { emptyMetricsAvailability, type MetricsEndpointKey, type MetricsSnapshot } from "./metrics";
 import { asRecord, normalizeArrayResponse, readString } from "./apiNormalizeUtils";
 import {
@@ -250,6 +251,7 @@ export class CybaraMobileApi {
     name: string;
     url: string;
     authorization?: string;
+    allowHttpOrigin?: boolean;
   }): Promise<MobileMcpServer> {
     return this.request<MobileMcpServer>("/api/mcp", {
       method: "POST",
@@ -915,6 +917,34 @@ export class CybaraMobileApi {
     return normalizeAgent(await this.request<unknown>(`/api/agents/${encodeURIComponent(id)}`));
   }
 
+  previewAgentManifest(source: string): Promise<ManifestPreview> {
+    return this.request("/api/agents/manifest/preview", {
+      method: "POST",
+      body: JSON.stringify({ source }),
+    });
+  }
+
+  applyAgentManifest(
+    source: string,
+    revision: string
+  ): Promise<{ success: boolean; applied: number }> {
+    return this.request("/api/agents/manifest/apply", {
+      method: "POST",
+      body: JSON.stringify({ source, revision }),
+    });
+  }
+
+  exportAgentManifest(): Promise<{ manifest: Record<string, unknown> }> {
+    return this.request("/api/agents/manifest/export");
+  }
+
+  validateAgentPresets(data: Record<string, unknown>): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>("/api/agents/presets/validate", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
   async updateAgent(id: string, data: AgentUpdatePayload): Promise<AgentSummary> {
     const response = await this.request<unknown>(`/api/agents/${encodeURIComponent(id)}`, {
       method: "PUT",
@@ -1290,6 +1320,7 @@ export class CybaraMobileApi {
     gatewayPassword?: string;
     clearGatewayPassword?: true;
     remoteAccess?: Partial<GatewayRemoteAccessSettings>;
+    mcpHttpAllowlistRemove?: string;
   }): Promise<GatewayAuthSettings> {
     return this.request<GatewayAuthSettings>("/api/auth/settings", {
       method: "PUT",
