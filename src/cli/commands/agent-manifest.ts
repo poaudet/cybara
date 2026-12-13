@@ -190,9 +190,8 @@ export async function runAgentManifestCommand(
   }
   const byKey = new Map<string, ExistingManifestAgent>();
   for (const agent of agents) {
-    const metadata = agent.config?._cybara_manifest;
-    if (metadata && typeof metadata === "object" && "key" in metadata)
-      byKey.set(String(metadata.key), agent);
+    const key = manifestKey(agent);
+    if (key) byKey.set(key, agent);
   }
   let applied = 0;
   for (const entry of manifest.agents) {
