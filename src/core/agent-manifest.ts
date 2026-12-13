@@ -488,7 +488,10 @@ export function diffAgentManifest(
     const changes = Object.entries(desired)
       .filter(
         ([field, value]) =>
-          normalized((existing as unknown as Record<string, unknown>)[field]) !== normalized(value)
+          (field === "config"
+            ? normalized(configRecord(existing.config))
+            : normalized((existing as unknown as Record<string, unknown>)[field])) !==
+          normalized(value)
       )
       .map(([field]) => field);
     return changes.length
