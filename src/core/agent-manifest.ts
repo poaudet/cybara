@@ -266,7 +266,7 @@ export interface ExistingManifestAgent {
   system_prompt?: string;
   tools?: AgentManifestEntry["tools"];
   memory_enabled?: boolean;
-  config?: Record<string, unknown>;
+  config?: Record<string, unknown> | string;
 }
 
 export interface ExistingManifestRoutine {
@@ -276,7 +276,7 @@ export interface ExistingManifestRoutine {
   schedule?: string;
   type?: "scheduled" | "triggered" | "recurring";
   status?: string;
-  config?: Record<string, unknown>;
+  config?: Record<string, unknown> | string;
 }
 
 export interface ExistingManifestBot extends ExistingManifestAgent {
@@ -302,6 +302,25 @@ function objectRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
+}
+
+// Existing rows fetched via the API persist `config` as a JSON string
+// (and may arrive as a string from other DB-backed callers), while
+// manifest entries are validated objects. Normalize both shapes here;
+// silent-fallback mirrors parseAgentConfig but without warning noise on
+// every key lookup.
+function configRecord(value: unknown): Record<string, unknown> {
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+  return objectRecord(value);
 }
 
 function deepMerge(
@@ -423,7 +442,7 @@ export function readAgentManifest(filePath: string): AgentManifest {
 }
 
 export function manifestKey(agent: ExistingManifestAgent): string | undefined {
-  const metadata = objectRecord(objectRecord(agent.config)._cybara_manifest);
+  const metadata = objectRecord(configRecord(agent.config)._cybara_manifest);
   return typeof metadata.key === "string" ? metadata.key : undefined;
 }
 
@@ -431,7 +450,7 @@ function entryPayload(
   entry: AgentManifestEntry,
   existing?: ExistingManifestAgent
 ): Record<string, unknown> {
-  const config = deepMerge(objectRecord(existing?.config), objectRecord(entry.config));
+  const config = deepMerge(configRecord(existing?.config), objectRecord(entry.config));
   config._cybara_manifest = { key: entry.key, kind: "agent", version: 1 };
   const payload: Record<string, unknown> = { name: entry.name, config };
   for (const field of [
@@ -469,7 +488,10 @@ export function diffAgentManifest(
     const changes = Object.entries(desired)
       .filter(
         ([field, value]) =>
-          normalized((existing as unknown as Record<string, unknown>)[field]) !== normalized(value)
+          (field === "config"
+            ? normalized(configRecord(existing.config))
+            : normalized((existing as unknown as Record<string, unknown>)[field])) !==
+          normalized(value)
       )
       .map(([field]) => field);
     return changes.length
@@ -532,7 +554,7 @@ export function diffBotManifest(
 }
 
 export function routineManifestKey(routine: ExistingManifestRoutine): string | undefined {
-  const metadata = objectRecord(objectRecord(routine.config)._cybara_manifest);
+  const metadata = objectRecord(configRecord(routine.config)._cybara_manifest);
   return typeof metadata.key === "string" && metadata.kind === "routine" ? metadata.key : undefined;
 }
 
@@ -541,7 +563,7 @@ export function buildRoutineManifestPayload(
   agentId: string,
   existing?: ExistingManifestRoutine
 ): Record<string, unknown> {
-  const config = deepMerge(objectRecord(existing?.config), {
+  const config = deepMerge(configRecord(existing?.config), {
     action: entry.action,
     description: entry.description ?? "",
     _cybara_manifest: { key: entry.key, kind: "routine", version: 1 },
@@ -589,8 +611,8 @@ export function diffRoutineManifest(
       agent_id: existing.agent_id,
       schedule: existing.schedule,
       type: existing.type ?? "scheduled",
-      action: objectRecord(existing.config).action,
-      description: objectRecord(existing.config).description ?? "",
+      action: configRecord(existing.config).action,
+      description: configRecord(existing.config).description ?? "",
       config: existing.config ?? {},
       enabled: existing.status === "pending" || existing.status === "running",
     };
@@ -661,7 +683,7 @@ export function exportAgentManifest(
     routines?: ExistingManifestRoutine[];
   }
 ): AgentManifest {
-  const regularAgents = agents.filter((agent) => !objectRecord(agent.config).bot_mode);
+  const regularAgents = agents.filter((agent) => !configRecord(agent.config).bot_mode);
   const agentKeys = new Map<string, string>();
   for (const agent of regularAgents) {
     const key = manifestKey(agent);
@@ -678,7 +700,7 @@ export function exportAgentManifest(
             const key = routineManifestKey(routine);
             const agentKey = routine.agent_id ? agentKeys.get(routine.agent_id) : undefined;
             if (!key || !agentKey || !routine.schedule) return [];
-            const config = objectRecord(routine.config);
+            const config = configRecord(routine.config);
             const action = typeof config.action === "string" ? config.action : routine.name;
             return [
               {
@@ -705,7 +727,7 @@ export function exportAgentManifest(
           .slice(0, 60) || "agent") +
           "-" +
           agent.id.slice(0, 8);
-      const config = redactSecrets(objectRecord(agent.config)) as Record<string, unknown>;
+      const config = redactSecrets(configRecord(agent.config)) as Record<string, unknown>;
       delete config._cybara_manifest;
       const entry: AgentManifestEntry = {
         key,
