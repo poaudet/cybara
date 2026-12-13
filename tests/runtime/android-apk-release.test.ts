@@ -30,7 +30,10 @@ function step(job: WorkflowJob, name: string): WorkflowStep {
   return found;
 }
 
-function runAndroidBuild(overrides: Record<string, string>, captureStderr = false): {
+function runAndroidBuild(
+  overrides: Record<string, string>,
+  captureStderr = false
+): {
   exitCode: number;
   artifact: boolean;
   keystore: boolean;
