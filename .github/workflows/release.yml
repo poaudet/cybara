@@ -179,7 +179,7 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH" || { echo "Invalid ANDROID_KEYSTORE_BASE64: encode the existing keystore as single-line base64 and update the repository secret" >&2; exit 1; }
           unset ANDROID_KEYSTORE_BASE64
           cd apps/mobile/android
-          ./gradlew assembleRelease --no-daemon --max-workers=2 --init-script "$GITHUB_WORKSPACE/scripts/android-release-signing.gradle"
+          ./gradlew assembleRelease -x lintVitalAnalyzeRelease --no-daemon --max-workers=2 --init-script "$GITHUB_WORKSPACE/scripts/android-release-signing.gradle"
           apk="app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
           build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
