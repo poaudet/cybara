@@ -30,10 +30,11 @@ function step(job: WorkflowJob, name: string): WorkflowStep {
   return found;
 }
 
-function runAndroidBuild(overrides: Record<string, string>): {
+function runAndroidBuild(overrides: Record<string, string>, captureStderr = false): {
   exitCode: number;
   artifact: boolean;
   keystore: boolean;
+  stderr?: string;
 } {
   const workspace = mkdtempSync(join(tmpdir(), "cybara-android-release-"));
   try {
@@ -84,6 +85,7 @@ function runAndroidBuild(overrides: Record<string, string>): {
       exitCode: result.exitCode,
       artifact: existsSync(join(workspace, "cybara-v1.2.3-android.apk")),
       keystore: existsSync(join(temp, "cybara-release.keystore")),
+      ...(captureStderr ? { stderr: result.stderr.toString() } : {}),
     };
   } finally {
     rmSync(workspace, { recursive: true, force: true });
@@ -108,6 +110,13 @@ describe("Android APK release", () => {
       artifact: false,
       keystore: false,
     });
+  });
+
+  test("rejects malformed keystore base64 without publishing or retaining the keystore", () => {
+    const result = runAndroidBuild({ ANDROID_KEYSTORE_BASE64: "a2V5c3RvcmU=!" }, true);
+    expect(result).toMatchObject({ exitCode: 1, artifact: false, keystore: false });
+    expect(result.stderr).toContain("Invalid ANDROID_KEYSTORE_BASE64");
+    expect(result.stderr).not.toContain("a2V5c3RvcmU=!");
   });
 
   test("builds a tagged release with explicit stable signing and verifies the signer", () => {

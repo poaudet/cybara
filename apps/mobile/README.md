@@ -75,6 +75,8 @@ include:
 
 Tag releases build a signed Android APK and attach it, with SHA-256 checksums, to the draft GitHub Release alongside the CLI. Configure the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` before releasing. Encode the existing keystore as a single-line base64 value; keep the keystore and passwords safe and reuse the same signing key for upgrades. Missing or invalid signing credentials fail the release rather than publishing a debug-signed APK. The workflow does not publish to an app store or build iOS.
 
+If decoding `ANDROID_KEYSTORE_BASE64` fails, regenerate the secret from the original keystore, without quotes or a filename. For example, on a trusted machine, run `umask 077; secret_file="$(mktemp)"; base64 < /path/to/existing.keystore | tr -d '\r\n' > "$secret_file"`, privately copy the file contents into the repository's Actions secret, and delete the temporary file with `rm -f "$secret_file"`. Do not commit or log the encoded value. Rerun the failed release after updating the secret.
+
 ## Push Notification Builds
 
 Remote notifications use Expo Push Service with FCM on Android and APNs on iOS. Android releases without the optional Expo project and Firebase settings do not support remote push notifications. For notification-enabled builds:
