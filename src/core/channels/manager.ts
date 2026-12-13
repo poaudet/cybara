@@ -53,6 +53,32 @@ function stripMaskedSecretValues(config: Record<string, unknown>): Record<string
   );
 }
 
+function visibleChannelRoutes(value: unknown): unknown {
+  if (!Array.isArray(value)) return null;
+  return value.map((route: unknown) => {
+    if (!route || typeof route !== "object" || Array.isArray(route)) return null;
+    const item = route as Record<string, unknown>;
+    const conditions = item.match;
+    if (!conditions || typeof conditions !== "object" || Array.isArray(conditions)) {
+      return { agent_id: typeof item.agent_id === "string" ? item.agent_id : "", match: null };
+    }
+    const match = conditions as Record<string, unknown>;
+    const keys = Object.keys(match);
+    if (keys.some((key) => !["chat_type", "chat_id", "sender_id"].includes(key))) {
+      return { agent_id: typeof item.agent_id === "string" ? item.agent_id : "", match: {} };
+    }
+    return {
+      agent_id: typeof item.agent_id === "string" ? item.agent_id : "",
+      match: Object.fromEntries(
+        Object.entries(match).map(([key, field]) => [
+          key,
+          typeof field === "string" || typeof field === "number" ? field : null,
+        ])
+      ),
+    };
+  });
+}
+
 export {
   telegramSessions,
   discordSessions,
@@ -134,6 +160,8 @@ export class ChannelManager {
     if (rawConfig[CHANNEL_MODEL_ROUTER_KEY] === true) {
       maskedConfig[CHANNEL_MODEL_ROUTER_KEY] = true;
     }
+    if (rawConfig.routes !== undefined)
+      maskedConfig.routes = visibleChannelRoutes(rawConfig.routes);
 
     return {
       ...channel,

@@ -588,7 +588,7 @@ export const botRoutes: Record<string, RouteHandler> = {
       fallback_model:
         input.fallback_model === undefined
           ? agent.fallback_model
-          : boundedText(input.fallback_model, 200) || undefined,
+          : boundedText(input.fallback_model, 200),
       memory_enabled: nextMemory,
       tools: nextTools,
       provider_id:
@@ -614,9 +614,11 @@ export const botRoutes: Record<string, RouteHandler> = {
           profileImage,
         }),
         tool_profile:
-          role !== metadata.role
-            ? selectedPreset?.toolProfile || "full"
-            : (agent.config as Record<string, unknown> | undefined)?.tool_profile || "full",
+          typeof extraConfig.tool_profile === "string"
+            ? extraConfig.tool_profile
+            : role !== metadata.role
+              ? selectedPreset?.toolProfile || "full"
+              : parseAgentConfig(agent.config).tool_profile || "full",
         ...(input.manifest_key === undefined
           ? {}
           : boundedText(input.manifest_key, 80)

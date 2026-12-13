@@ -19,11 +19,22 @@ export function MobileMcpSettingsPanel({
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [authorization, setAuthorization] = useState("");
+  const [httpOrigins, setHttpOrigins] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setServers(await api.listMcpServers());
+      const nextServers = await api.listMcpServers();
+      setServers(nextServers);
+      try {
+        const settings = await api.gatewayAuthSettings();
+        setHttpOrigins(settings.mcpHttpAllowlist ?? []);
+      } catch (error) {
+        Alert.alert(
+          "HTTP allowlist unavailable",
+          error instanceof Error ? error.message : String(error)
+        );
+      }
     } catch (error) {
       Alert.alert(
         "MCP servers unavailable",
@@ -50,11 +61,22 @@ export function MobileMcpSettingsPanel({
     }
   };
 
-  const addServer = async () => {
+  const addServer = async (allowHttpOrigin = false) => {
     const trimmedName = name.trim();
     const trimmedUrl = url.trim();
-    if (!trimmedName || !trimmedUrl.startsWith("https://")) {
-      Alert.alert("HTTPS endpoint required", "Enter a name and an HTTPS MCP server URL.");
+    if (!trimmedName || (!trimmedUrl.startsWith("https://") && !trimmedUrl.startsWith("http://"))) {
+      Alert.alert("Endpoint required", "Enter a name and an HTTP or HTTPS MCP server URL.");
+      return;
+    }
+    if (trimmedUrl.startsWith("http://") && !allowHttpOrigin) {
+      Alert.alert(
+        "Allow local HTTP origin?",
+        "HTTP is unencrypted. This permanently allowlists the origin on the gateway; only trust a local server you control.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Allow and add", onPress: () => void addServer(true) },
+        ]
+      );
       return;
     }
     setBusyId("new");
@@ -63,6 +85,7 @@ export function MobileMcpSettingsPanel({
         name: trimmedName,
         url: trimmedUrl,
         authorization: authorization.trim() || undefined,
+        allowHttpOrigin: allowHttpOrigin || undefined,
       });
       setName("");
       setUrl("");
@@ -76,6 +99,18 @@ export function MobileMcpSettingsPanel({
     } finally {
       setBusyId(null);
     }
+  };
+
+  const removeOrigin = (origin: string): void => {
+    Alert.alert("Remove HTTP origin?", `New connections to ${origin} will no longer be allowed.`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () =>
+          void run(origin, () => api.updateGatewayAuthSettings({ mcpHttpAllowlistRemove: origin })),
+      },
+    ]);
   };
 
   return (
@@ -135,7 +170,7 @@ export function MobileMcpSettingsPanel({
         />
         <SettingsTextField
           keyboardType="url"
-          label="HTTPS URL"
+          label="Server URL"
           onChangeText={setUrl}
           placeholder="https://service.example.com/mcp"
           value={url}
@@ -157,6 +192,21 @@ export function MobileMcpSettingsPanel({
             tone={accentColor}
           />
         </View>
+        {httpOrigins.map((origin) => (
+          <View key={origin} style={styles.listRow}>
+            <View style={styles.listText}>
+              <Text style={styles.listTitle}>Allowed HTTP origin</Text>
+              <Text style={styles.listDetail}>{origin}</Text>
+              <DetailActionButton
+                Icon={Trash2}
+                busy={busyId === origin}
+                label="Remove origin"
+                onPress={() => removeOrigin(origin)}
+                tone={colors.red}
+              />
+            </View>
+          </View>
+        ))}
       </SettingsSection>
     </>
   );

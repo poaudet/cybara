@@ -382,13 +382,28 @@ function resolvePromptFile(file: string, manifestPath: string): string {
   return readFileSync(realTarget, "utf8");
 }
 
-export function parseAgentManifest(source: string, filePath: string): AgentManifest {
+export function parseAgentManifest(
+  source: string,
+  filePath: string,
+  options?: { allowPromptFiles?: boolean }
+): AgentManifest {
   const extension = extname(filePath).toLowerCase();
   if (![".json", ".yaml", ".yml"].includes(extension)) {
     throw new Error("Manifest file must use .yaml, .yml, or .json");
   }
   const parsed: unknown = extension === ".json" ? JSON.parse(source) : parseYaml(source);
   const manifest = ManifestSchema.parse(parsed);
+  if (
+    options?.allowPromptFiles === false &&
+    [
+      manifest.defaults,
+      ...Object.values(manifest.templates ?? {}),
+      ...manifest.agents,
+      ...manifest.bots,
+    ].some((entry) => entry?.system_prompt_file !== undefined)
+  ) {
+    throw new Error("Prompt files are unavailable for submitted manifests; use inline prompts.");
+  }
   return {
     ...manifest,
     agents: manifest.agents.map((entry) => {

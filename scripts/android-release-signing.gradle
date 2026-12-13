@@ -1,0 +1,26 @@
+gradle.beforeProject { project ->
+    if (project.path == ":app") {
+        project.afterEvaluate {
+            if (!project.plugins.hasPlugin("com.android.application")) {
+                throw new GradleException("Android application plugin not found")
+            }
+            def required = [
+                "ANDROID_KEYSTORE_PATH",
+                "ANDROID_KEYSTORE_PASSWORD",
+                "ANDROID_KEY_ALIAS",
+                "ANDROID_KEY_PASSWORD"
+            ]
+            required.each { name ->
+                if (!System.getenv(name)) {
+                    throw new GradleException("Missing Android signing environment variable: ${name}")
+                }
+            }
+            def signing = project.android.signingConfigs.create("cybaraRelease")
+            signing.storeFile = project.file(System.getenv("ANDROID_KEYSTORE_PATH"))
+            signing.storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            signing.keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+            signing.keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            project.android.buildTypes.getByName("release").signingConfig = signing
+        }
+    }
+}

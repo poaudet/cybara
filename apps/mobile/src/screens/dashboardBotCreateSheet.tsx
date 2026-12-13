@@ -10,9 +10,13 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { BOT_ROLE_LIST, type BotRoleId, botRolePreset } from "cybara-shared/bot-roles";
 import type { CybaraMobileApi } from "../lib/api";
-import { createMobileBot, type MobileBotSummary } from "../lib/apiBots";
+import {
+  createMobileBot,
+  listMobileBotRoles,
+  type MobileBotRoleOption,
+  type MobileBotSummary,
+} from "../lib/apiBots";
 import type { AgentSummary } from "../lib/api-types";
 import { haptics } from "../lib/haptics";
 import { colors } from "../theme/liquidGlass";
@@ -37,7 +41,8 @@ export function MobileBotCreateSheet({
     [agents]
   );
   const [name, setName] = useState("");
-  const [role, setRole] = useState<BotRoleId | "">("");
+  const [role, setRole] = useState("");
+  const [roles, setRoles] = useState<MobileBotRoleOption[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [baseAgentId, setBaseAgentId] = useState<string>("");
@@ -48,9 +53,24 @@ export function MobileBotCreateSheet({
     if (!baseAgentId && baseAgents[0]) setBaseAgentId(baseAgents[0].id);
   }, [baseAgentId, baseAgents]);
 
-  const chooseRole = (next: BotRoleId | "") => {
-    const previous = botRolePreset(role);
-    const preset = botRolePreset(next);
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    void listMobileBotRoles(api)
+      .then((result) => {
+        if (active) setRoles(result);
+      })
+      .catch((cause) => {
+        if (active) setError(cause instanceof Error ? cause.message : String(cause));
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, visible]);
+
+  const chooseRole = (next: string) => {
+    const previous = roles.find((item) => item.id === role);
+    const preset = roles.find((item) => item.id === next);
     setRole(next);
     if (preset && (!title.trim() || title === previous?.title)) setTitle(preset.title);
     if (preset && (!description.trim() || description === previous?.description)) {
@@ -114,7 +134,7 @@ export function MobileBotCreateSheet({
               >
                 <Text style={[styles.chipText, role === "" && styles.chipTextActive]}>Custom</Text>
               </Pressable>
-              {BOT_ROLE_LIST.map((preset) => (
+              {roles.map((preset) => (
                 <Pressable
                   key={preset.id}
                   onPress={() => chooseRole(preset.id)}
@@ -126,8 +146,10 @@ export function MobileBotCreateSheet({
                 </Pressable>
               ))}
             </View>
-            {botRolePreset(role) ? (
-              <Text style={styles.sheetDetail}>{botRolePreset(role)?.focus}</Text>
+            {roles.find((item) => item.id === role)?.focus ? (
+              <Text style={styles.sheetDetail}>
+                {roles.find((item) => item.id === role)?.focus}
+              </Text>
             ) : null}
             <Text style={styles.fieldLabel}>Job title</Text>
             <TextInput

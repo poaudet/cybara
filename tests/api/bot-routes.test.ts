@@ -21,6 +21,26 @@ afterEach(async () => {
 });
 
 describe("bot routes", () => {
+  test("clears a bot fallback model without changing it when omitted", async () => {
+    const response = (await botRoutes["POST /api/bots"]?.({
+      name: "Fallback bot",
+      fallback_model: "backup",
+      config: { tool_profile: "research" },
+    })) as { bot: { id: string; fallback_model?: string } };
+    createdAgentIds.push(response.bot.id);
+    expect(response.bot.fallback_model).toBe("backup");
+    const update = botRoutes["PUT /api/bots/:id"];
+    await update?.({ title: "Updated" }, { id: response.bot.id });
+    expect(agentManager.get(response.bot.id)?.fallback_model).toBe("backup");
+    expect(parseAgentConfig(agentManager.get(response.bot.id)?.config).tool_profile).toBe(
+      "research"
+    );
+    await update?.({ fallback_model: "" }, { id: response.bot.id });
+    expect(agentManager.get(response.bot.id)?.fallback_model).toBeFalsy();
+    await update?.({ config: { tool_profile: "safe" } }, { id: response.bot.id });
+    expect(parseAgentConfig(agentManager.get(response.bot.id)?.config).tool_profile).toBe("safe");
+  });
+
   test("keeps the bot roster separate from ordinary configured agents", async () => {
     const create = botRoutes["POST /api/bots"];
     const list = botRoutes["GET /api/bots"];

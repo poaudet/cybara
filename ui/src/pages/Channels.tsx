@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
-import { Input } from "../components/ui/Input";
+import { Input, Textarea } from "../components/ui/Input";
 import { Badge } from "../components/ui/Badge";
 import { Modal } from "../components/ui/Modal";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
@@ -41,6 +41,7 @@ import { PageLayout } from "@/components/layout";
 import { channelsApi, routerApi } from "@/lib/api";
 import { MODEL_ROUTER_SELECTOR_VALUE } from "./chat/ChatAgentControls";
 import type { AgentSummary, Channel, AvailableChannel, ChannelField } from "../types";
+import { parseChannelRoutes } from "../../../shared/channel-routing-editor";
 
 interface PairingInfo {
   id: string;
@@ -210,6 +211,7 @@ export function Channels() {
       const name = formData.get("name") as string;
 
       const config: Record<string, unknown> = {};
+      config.routes = parseChannelRoutes(String(formData.get("routes") || "[]"));
       const routing = formData.get("routing");
       config.use_model_router = routing === MODEL_ROUTER_SELECTOR_VALUE;
       if (typeof routing === "string" && routing && routing !== MODEL_ROUTER_SELECTOR_VALUE) {
@@ -242,6 +244,10 @@ export function Channels() {
       const name = formData.get("name") as string;
 
       const config: Record<string, unknown> = {};
+      const routesText = String(formData.get("routes") || "[]");
+      if (routesText !== JSON.stringify(editingChannel.config?.routes ?? [], null, 2)) {
+        config.routes = parseChannelRoutes(routesText);
+      }
       const routing = formData.get("routing");
       config.use_model_router = routing === MODEL_ROUTER_SELECTOR_VALUE;
       config.agent_id =
@@ -841,6 +847,14 @@ function ChannelModal({
                 : ""
           }
           helperText="Choose a fixed agent or let Model Router select the provider and model."
+        />
+
+        <Textarea
+          name="routes"
+          label="Ordered routing rules"
+          rows={5}
+          defaultValue={JSON.stringify(channel?.config?.routes ?? [], null, 2)}
+          helperText='JSON array, first match wins. Example: [{"match":{"chat_type":"group"},"agent_id":"agent-id"}]. Match fields: chat_type, chat_id, sender_id.'
         />
 
         {(isEdit ? channel?.type : selectedType) && (

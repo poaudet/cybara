@@ -33,6 +33,7 @@ import {
 import { BotAvatar } from "./dashboardBotAvatar";
 import { botStyles as styles } from "./dashboardBotsStyles";
 import { MobileBotCreateSheet } from "./dashboardBotCreateSheet";
+import { MobileBotEditSheet } from "./dashboardBotEditSheet";
 import { MobileRoomCreateSheet } from "./dashboardRoomCreateSheet";
 import { EmptyState, LoadingState } from "./dashboardPrimitives";
 
@@ -57,6 +58,7 @@ export function BotsPanel({
   const [query, setQuery] = useState("");
   const [showHidden, setShowHidden] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingBot, setEditingBot] = useState<MobileBotSummary | null>(null);
   const [roomOpen, setRoomOpen] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
 
@@ -128,6 +130,7 @@ export function BotsPanel({
   const showBotActions = (bot: MobileBotSummary) => {
     haptics.medium();
     Alert.alert(bot.name, botRoleLabel(bot), [
+      { text: "Edit", onPress: () => setEditingBot(bot) },
       {
         text: bot.pinned ? "Unpin" : "Pin",
         onPress: () => void toggleBotFlag(bot, { pinned: !bot.pinned }),
@@ -360,8 +363,8 @@ export function BotsPanel({
       <View style={styles.footerNote}>
         <Bot size={12} color={colors.textDim} />
         <Text style={styles.footerNoteText}>
-          Long-press a bot to pin, hide, or delete it, and a room to delete it. Bots keep their own
-          memory and chat history.
+          Long-press a bot to edit, pin, hide, or delete it, and a room to delete it. Bots keep
+          their own memory and chat history.
         </Text>
       </View>
 
@@ -375,6 +378,16 @@ export function BotsPanel({
           void loadBots(true);
           refreshSummary();
           openSession(bot.sessionId);
+        }}
+      />
+      <MobileBotEditSheet
+        api={api}
+        bot={editingBot}
+        onClose={() => setEditingBot(null)}
+        onSaved={() => {
+          setEditingBot(null);
+          void loadBots(true);
+          refreshSummary();
         }}
       />
       <MobileRoomCreateSheet

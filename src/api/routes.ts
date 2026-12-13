@@ -210,6 +210,7 @@ import { decisionRoutes } from "./routes/decisions";
 import { formatSkillInstallSpec } from "./routes/skill-formatting";
 import { speechRoutes } from "./routes/speech";
 import { toolCapabilityPolicyRoutes } from "./routes/tool-capability-policy";
+import { manifestRoutes } from "./manifest-routes";
 import { walletRoutes } from "./routes/wallet";
 import { webResearchRoutes } from "./routes/web-research-routes";
 import {
@@ -293,6 +294,7 @@ const routes: Record<string, RouteHandler> = {
   ...providerRoutes,
   ...channelRoutes,
   ...agentRoutes,
+  ...manifestRoutes,
   ...botRoutes,
   ...roomRoutes,
   "GET /api/metrics": () => ({

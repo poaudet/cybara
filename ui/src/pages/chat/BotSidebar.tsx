@@ -26,7 +26,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEven
 import { useNavigate } from "react-router";
 import { Button, ConfirmDialog, Input, Modal, Select, Textarea } from "@/components/ui";
 import { useAgentSummaries, useDeleteSession, useProviders } from "@/hooks/useApi";
-import { botsApi, chatApi, extractApiError } from "@/lib/api";
+import { botsApi, chatApi, extractApiError, settingsApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { useUnreadDotColor } from "@/lib/unreadPreferences";
@@ -45,6 +45,7 @@ import {
   BOT_PROFILE_IMAGE_MAX_BYTES,
   normalizeBotProfileImage,
 } from "../../../../shared/bot-profile-image";
+import { availableToolProfiles } from "../../../../shared/agent-tool-profiles";
 
 interface BotSidebarProps {
   activeSessionIds: string[];
@@ -60,8 +61,15 @@ interface BotProfileDraft {
   title: string;
   description: string;
   model: string;
+  fallbackModel: string;
   providerId: string;
   profileImage: string;
+  role: string;
+  type: string;
+  toolProfile: string;
+  memoryEnabled: boolean;
+  manifestKey: string;
+  systemPrompt: string;
 }
 
 function previewForBot(bot: BotRosterItem): string {
@@ -75,8 +83,15 @@ function profileDraft(bot: BotRosterItem): BotProfileDraft {
     title: bot.title,
     description: bot.description,
     model: bot.model ?? "",
+    fallbackModel: bot.fallback_model ?? "",
     providerId: bot.provider_id ?? "",
     profileImage: bot.profile_image ?? "",
+    role: bot.role ?? "",
+    type: bot.type ?? "main",
+    toolProfile: bot.tool_profile ?? "full",
+    memoryEnabled: bot.memory_enabled !== false,
+    manifestKey: bot.manifest_key ?? "",
+    systemPrompt: bot.system_prompt ?? "",
   };
 }
 
@@ -121,6 +136,17 @@ export function BotSidebar({
       if (!response.success || !response.data)
         throw new Error(extractApiError(response, "Could not load bot roles"));
       return response.data.roles;
+    },
+    staleTime: 60_000,
+  });
+  const toolProfilesQuery = useQuery({
+    queryKey: ["bot-tool-profiles"],
+    queryFn: async () => {
+      const response = await settingsApi.getConfig();
+      if (!response.success || !response.data) {
+        throw new Error(extractApiError(response, "Could not load tool profiles"));
+      }
+      return response.data;
     },
     staleTime: 60_000,
   });
@@ -934,8 +960,29 @@ export function BotSidebar({
                   title: editDraft.title,
                   description: editDraft.description,
                   model: editDraft.model,
+                  fallback_model: editDraft.fallbackModel,
                   provider_id: editDraft.providerId,
                   profile_image: editDraft.profileImage,
+                  role:
+                    editDraft.role !== (editingBot.role ?? "") ? editDraft.role || null : undefined,
+                  type: editDraft.type !== (editingBot.type ?? "main") ? editDraft.type : undefined,
+                  memory_enabled:
+                    editDraft.memoryEnabled !== (editingBot.memory_enabled !== false)
+                      ? editDraft.memoryEnabled
+                      : undefined,
+                  manifest_key:
+                    editDraft.manifestKey !== (editingBot.manifest_key ?? "")
+                      ? editDraft.manifestKey
+                      : undefined,
+                  system_prompt:
+                    editingBot.system_prompt !== undefined &&
+                    editDraft.systemPrompt !== editingBot.system_prompt
+                      ? editDraft.systemPrompt
+                      : undefined,
+                  config:
+                    editDraft.toolProfile !== (editingBot.tool_profile ?? "full")
+                      ? { tool_profile: editDraft.toolProfile }
+                      : undefined,
                 },
               });
             }}
@@ -1021,6 +1068,79 @@ export function BotSidebar({
               }
               helperText="Keep durable responsibilities and approval boundaries here; use chat for the current task."
             />
+            <Select
+              label="Role"
+              value={editDraft.role}
+              onChange={(value) =>
+                setEditDraft((current) => (current ? { ...current, role: value } : current))
+              }
+            >
+              <option value="">Custom</option>
+              {availableRoles.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title}
+                </option>
+              ))}
+              {editDraft.role && !availableRoles.some((item) => item.id === editDraft.role) ? (
+                <option value={editDraft.role}>{editDraft.role}</option>
+              ) : null}
+            </Select>
+            <Select
+              label="Agent type"
+              value={editDraft.type}
+              onChange={(value) =>
+                setEditDraft((current) => (current ? { ...current, type: value } : current))
+              }
+              options={["main", "research", "coder", "planner", "ops"].map((value) => ({
+                value,
+                label: value,
+              }))}
+            />
+            <Select
+              label="Tool profile"
+              value={editDraft.toolProfile}
+              onChange={(value) =>
+                setEditDraft((current) => (current ? { ...current, toolProfile: value } : current))
+              }
+              options={availableToolProfiles(toolProfilesQuery.data, editDraft.toolProfile).map(
+                (value) => ({ value, label: value })
+              )}
+            />
+            {toolProfilesQuery.error ? (
+              <p className="text-sm text-red-400">Could not load custom tool profiles.</p>
+            ) : null}
+            <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+              <input
+                type="checkbox"
+                checked={editDraft.memoryEnabled}
+                onChange={(event) =>
+                  setEditDraft((current) =>
+                    current ? { ...current, memoryEnabled: event.target.checked } : current
+                  )
+                }
+              />
+              Memory enabled
+            </label>
+            <Input
+              label="Manifest key"
+              value={editDraft.manifestKey}
+              onChange={(event) =>
+                setEditDraft((current) =>
+                  current ? { ...current, manifestKey: event.target.value } : current
+                )
+              }
+            />
+            {editingBot.system_prompt !== undefined ? (
+              <Textarea
+                label="System prompt"
+                value={editDraft.systemPrompt}
+                onChange={(event) =>
+                  setEditDraft((current) =>
+                    current ? { ...current, systemPrompt: event.target.value } : current
+                  )
+                }
+              />
+            ) : null}
             <details className="group rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-raised)]">
               <summary className="cursor-pointer list-none rounded-2xl px-3.5 py-3 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]">
                 Model and provider
@@ -1055,6 +1175,16 @@ export function BotSidebar({
                     )
                   }
                   placeholder="Provider default"
+                />
+                <Input
+                  label="Fallback model on rate limit"
+                  value={editDraft.fallbackModel}
+                  onChange={(event) =>
+                    setEditDraft((current) =>
+                      current ? { ...current, fallbackModel: event.target.value } : current
+                    )
+                  }
+                  helperText="Retry on the same provider after a rate limit before tools run. Leave empty to disable."
                 />
                 <datalist id="edit-bot-models">
                   {providerModels(editDraft.providerId).map((providerModel) => (

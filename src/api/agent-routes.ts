@@ -3,6 +3,7 @@ import { agentManager } from "../core/agent";
 import { agentImageSupportById, readAgentImageInputMode } from "../core/agent-image-capabilities";
 import { parseAgentConfig, readAgentContextWindowTokens } from "../core/agent-internals";
 import { isBotProfileConfig } from "../core/bot-profile";
+import { parseAgentManifest } from "../core/agent-manifest";
 import { listAgentLoopRuns, startAgentLoop } from "../core/agent-loop";
 import {
   parseAgentReasoningSetting,
@@ -33,6 +34,20 @@ function effectiveReasoningEffort(
 
 export const agentRoutes: Record<string, RouteHandler> = {
   "GET /api/agents": () => agentManager.list(),
+  "POST /api/agents/presets/validate": (body) => {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new Error("Validation error: Presets must be an object");
+    }
+    const input = body as Record<string, unknown>;
+    const source = JSON.stringify({
+      version: 1,
+      tool_profiles: input.tool_profiles,
+      bot_roles: input.bot_roles,
+    });
+    if (source.length > 200_000) throw new Error("Validation error: Presets are too large");
+    const manifest = parseAgentManifest(source, "presets.json");
+    return { success: true, tool_profiles: manifest.tool_profiles, bot_roles: manifest.bot_roles };
+  },
   "GET /api/agents/summary": () => {
     const agents = agentManager.list();
     const imageSupport = agentImageSupportById(agents);

@@ -32,6 +32,10 @@ Assign a profile to an agent or bot with `config.tool_profile`. Supported toolse
 
 A custom profile's `tools.allow` and `tools.deny` lists further restrict its selected toolsets. `mcp.enabled` and `skills.enabled` independently control dynamic MCP and skill discovery. MCP is disabled unless explicitly enabled. When enabled, an omitted MCP allowlist permits any server, an empty allowlist permits none, and the denylist always takes precedence. MCP allow and deny entries use stable server IDs, not display names. Skills are enabled by default for custom profiles and can be disabled explicitly. The existing agent policy resolver still applies global tool availability, explicit agent tool selections, per-agent allow/deny policy, disabled toolsets, inherited restrictions, and execution gates. A profile cannot grant a globally disabled tool or override an inherited restriction.
 
+The web and mobile agent settings select built-in or configured profiles and edit the per-agent skill policy. Selecting an explicit empty skill allowlist permits no skills; selecting all eligible skills removes the allowlist.
+
+The mobile MCP settings can explicitly allow a local HTTP origin when adding a server and can remove previously allowed origins. HTTP is unencrypted; allow only trusted local servers.
+
 Built-in bot role profile aliases are also supported: `planning`, `ops`, and `conversation`, in addition to `full`, `coding`, `research`, `safe`, and `mcp_operator`.
 
 ## Custom bot roles
@@ -59,10 +63,13 @@ Manifest `sync` applies custom tool profiles and bot roles to global configurati
 Bot creation and update APIs accept independent overrides for:
 
 - `type`, `model`, `provider_id`, `provider_pool_id`, and `fallback_provider_id`
+- `fallback_model`, retried on the same provider after a rate limit before any tools run
 - `tools`, `memory_enabled`, `system_prompt`, and arbitrary agent `config`
 - `role` and `manifest_key`
 
 Omitted values continue to inherit from the selected base agent on creation. Existing bots retain their settings on update when a field is omitted. Nested `config` values are merged with existing bot configuration. Stable bot manifest metadata is stored in `config._cybara_manifest.key`; `cybara agents validate/diff/sync/export` now handle agents and bots in the same manifest.
+
+The web Agents page and mobile Agents screen also provide a manifest editor. Paste YAML or JSON, validate and preview the changes, then explicitly confirm application. A changed manifest or gateway configuration requires a fresh preview. Applying does not delete unlisted records and is not transactional: earlier updates can remain if a later operation fails. Inline manifests cannot use `system_prompt_file`; use inline prompts instead. Export assigns new keys to unmanaged records, so applying such an export creates copies rather than adopting those records. Exports can contain bot prompts; review them before sharing.
 
 ## Model parameters and execution budgets
 
@@ -103,6 +110,8 @@ A channel's `config.routes` array is evaluated from top to bottom before its exi
 ```
 
 Update the channel through `PUT /api/channels/:id` with a `config.routes` array. Existing channel configuration is merged, so credentials and unrelated settings are retained. Supported match fields are `chat_type`, `chat_id`, and `sender_id`; all fields in a rule must match. `group`, `supergroup`, and `guild` normalize to `group`; `private`, `direct`, and `dm` normalize to `private`. Metadata is currently populated by the Telegram, Discord, and Slack inbound handlers where available. If a platform does not provide a field, a rule requiring that field will not match. Existing `agent_id` behavior remains the fallback.
+
+The web and mobile channel editors accept ordered routing rules as a JSON array, preserving their order. Use an empty array to remove all rules.
 
 ## Reusable templates
 

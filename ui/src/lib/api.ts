@@ -1,4 +1,5 @@
 import { fetchApi } from "@/lib/api-client";
+import type { ManifestPreview } from "../../../shared/agent-manifest-api";
 import type { PendingChatMessage, StatusSessionSnapshot } from "@/lib/status-stream";
 import type {
   Agent,
@@ -172,6 +173,17 @@ function normalizeProviderPlanStatusResponse(value: unknown): ProviderPlanStatus
 }
 
 export const agentsApi = {
+  previewManifest: (source: string) =>
+    fetchApi<ManifestPreview>("/agents/manifest/preview", {
+      method: "POST",
+      body: JSON.stringify({ source }),
+    }),
+  applyManifest: (source: string, revision: string) =>
+    fetchApi<{ success: boolean; applied: number }>("/agents/manifest/apply", {
+      method: "POST",
+      body: JSON.stringify({ source, revision }),
+    }),
+  exportManifest: () => fetchApi<{ manifest: Record<string, unknown> }>("/agents/manifest/export"),
   list: () => fetchApi<Agent[]>("/agents"),
   summaries: () => fetchApi<AgentSummary[]>("/agents/summary"),
   get: (id: string) => fetchApi<Agent>(`/agents/${id}`),
@@ -244,6 +256,7 @@ export const botsApi = {
     provider_id?: string;
     provider_pool_id?: string;
     fallback_provider_id?: string;
+    fallback_model?: string;
     type?: string;
     tools?: Array<Record<string, unknown>>;
     memory_enabled?: boolean;
@@ -269,6 +282,7 @@ export const botsApi = {
       provider_id?: string;
       provider_pool_id?: string;
       fallback_provider_id?: string;
+      fallback_model?: string;
       type?: string;
       tools?: Array<Record<string, unknown>>;
       memory_enabled?: boolean;
@@ -798,6 +812,11 @@ export const authApi = {
 };
 
 export const settingsApi = {
+  validateAgentPresets: (data: Record<string, unknown>) =>
+    fetchApi<{ success: boolean }>("/agents/presets/validate", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   getConfig: () => fetchApi<Record<string, unknown>>("/config"),
   getSandboxStatus: () =>
     fetchApi<{
