@@ -1,7 +1,7 @@
 {
   "name": "cybara-ui",
   "private": true,
-  "version": "1.0.2653",
+  "version": "1.0.2655",
   "type": "module",
   "scripts": {
     "dev": "bunx --bun vite",
