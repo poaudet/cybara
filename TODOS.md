@@ -34,6 +34,17 @@ Cleanup done 2026-12-12: inert same-provider `fallback_provider_id` (OpenRouter 
 
 
 
+### Bot diff never converges — `system_prompt` always flagged `update`
+
+**Priority:** Medium
+**Found:** 2026-12-14 (Tony MCP sync; re-diff still flags all 5 Pipeline bots `update (system_prompt)` after apply)
+
+- [ ] Fix `diffBotManifest()` in `src/core/agent-manifest.ts`: it compares desired `system_prompt` (raw `system_prompt_file` text) against `existing.system_prompt` via `normalized()` (plain `JSON.stringify`, no trim), so bots always report `update (system_prompt)` and never converge to `unchanged`.
+- [ ] Root cause: the bot save path transforms the prompt before storing (`src/api/bot-routes.ts`): `boundedText()` trims + caps at 20k, then `buildBotSystemPrompt()` (`src/core/bot-profile.ts`) prepends an identity block (`You are <name>, a persistent Cybara bot…` + role/working-style lines). Stored `agents.system_prompt` is the built prompt; the base prompt is kept in `config.bot_mode.base_system_prompt`. Regular agents are unaffected (stored as-is, compared like-for-like).
+- [ ] Fix: in `diffBotManifest()`, compare desired (trimmed) `system_prompt` against the stored base prompt — resolve `existing.manifest_config` via `readBotProfileMetadata()` and compare to `baseSystemPrompt`.
+- [ ] Impact: `cybara agents diff` can never go fully green with managed bots; every `sync --apply` re-writes a no-op prompt to all bots; real bot changes hide in permanent `update` noise. No data loss (same file prompt rebuilds to the same stored value).
+- [ ] Regression: run `sync --apply` twice; second diff must show bots `unchanged`.
+
 ## Findings from the repository
 
 The agent and bot implementation spans the database, agent runtime, tool policy, API routes, UI, channel routing, scheduler, and documentation. The main configuration problem is that it is fragmented across several places.
