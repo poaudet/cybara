@@ -1,4 +1,9 @@
-import { type AgentExecutionResult, type AgentMessage, agentManager } from "../core/agent";
+import {
+  type AgentExecutionFailure,
+  type AgentExecutionResult,
+  type AgentMessage,
+  agentManager,
+} from "../core/agent";
 import type { AgentToolCallResult } from "../core/agent-internals";
 import { isTruncatedReplyFragment } from "../core/llm/reply-fragments";
 import { sanitizeAssistantContent } from "../core/llm/text-tool-calls";
@@ -22,6 +27,7 @@ const EMPTY_RECOVERY_ASSISTANT_CONTENT = "I could not complete the previous atte
 
 export interface AssistantResponseRecoveryParams {
   agentId: string;
+  initialFailure?: AgentExecutionFailure;
   allowPlanOnly?: boolean;
   executeOptions: Omit<AgentExecuteOptions, "requireToolUse" | "requiredToolName" | "useTools">;
   executionMessages: AgentMessage[];
@@ -155,6 +161,12 @@ export async function recoverAssistantResponse(
         evidenceIssue === "plan_only" ||
         evidenceIssue === "unsupported_completion" ||
         evidenceIssue === "unsupported_verification"));
+  if (params.initialFailure) {
+    return {
+      responseContent: params.responseContent,
+      toolResults: params.toolResults,
+    };
+  }
   if (
     !shouldRetryToolExecution &&
     !shouldRecoverCompletion &&
@@ -197,6 +209,13 @@ export async function recoverAssistantResponse(
         requireToolUse: shouldRetryToolExecution,
         requiredToolName: shouldRetryToolExecution ? params.requiredToolName : undefined,
       });
+      if (retryResult.failure) {
+        return {
+          result: retryResult,
+          responseContent: retryResult.content,
+          toolResults: [...combinedToolCalls, ...(retryResult.tool_calls || [])],
+        };
+      }
       latestContent = retryResult.content;
       latestCompactionOnly = isContextCompactionOnlyContent(latestContent);
       latestInvalidRequestedJson = isInvalidRequestedJsonResponse(

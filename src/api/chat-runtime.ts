@@ -1579,6 +1579,7 @@ async function handleChatTurn(
           toolResults,
           toolsEnabled,
           userMessage: message,
+          initialFailure: result.failure,
         });
         if (recoveredResponse.error) {
           log.warn("Assistant response recovery retry failed", {
@@ -1588,6 +1589,7 @@ async function handleChatTurn(
         }
         if (recoveredResponse.result) {
           result = recoveredResponse.result;
+          executionFailure = result.failure;
           appendThinking(recoveredResponse.result.thinking);
           executionModelMetadata = executionMetadataFromResult(recoveredResponse.result);
         }

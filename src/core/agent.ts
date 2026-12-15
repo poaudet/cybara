@@ -197,6 +197,7 @@ interface AgentExecutionOptions {
   requireToolUse?: boolean;
   requiredToolName?: string;
   abortSignal?: AbortSignal;
+  includeCoolingDownAccounts?: boolean;
   consumeSteeringMessages?: () => Array<{
     id: string;
     content: string;
@@ -405,7 +406,12 @@ class AgentManager extends AgentProviderRuntime {
     tools: ToolDefinition[],
     toolContext?: ToolContext
   ): Promise<AgentExecutionResult> {
-    const candidates = await providerManager.getAccountPoolCandidates(primary.id, poolId);
+    const includeCoolingDown = toolContext?.includeCoolingDownAccounts === true;
+    const candidates = await providerManager.getAccountPoolCandidates(
+      primary.id,
+      poolId,
+      includeCoolingDown
+    );
     if (candidates.length === 0) {
       throw new Error(`All ${primary.provider} accounts are cooling down or unavailable.`);
     }
@@ -474,7 +480,9 @@ class AgentManager extends AgentProviderRuntime {
           }
         }
 
-        markProviderAccountUnavailable(candidate.id, failure);
+        if (!includeCoolingDown || failure !== "rate_limit") {
+          markProviderAccountUnavailable(candidate.id, failure);
+        }
       }
     }
 
@@ -1181,6 +1189,7 @@ class AgentManager extends AgentProviderRuntime {
         (toolContext.executionState?.toolCalls.length ?? 0) > toolCallsBeforePrimary;
       // Same-provider model fallback (e.g. NVIDIA model 429s on OpenRouter):
       // retry once with fallback_model before trying a fallback provider.
+      let modelFallbackError: unknown;
       if (
         !primaryExecutedTools &&
         agent.fallback_model &&
@@ -1194,7 +1203,11 @@ class AgentManager extends AgentProviderRuntime {
             agent.fallback_model,
             fullMessages,
             tools,
-            { ...toolContext, routerRouteId: undefined }
+            {
+              ...toolContext,
+              routerRouteId: undefined,
+              includeCoolingDownAccounts: true,
+            }
           );
           return {
             response: fallbackResult.content,
@@ -1202,7 +1215,7 @@ class AgentManager extends AgentProviderRuntime {
           };
         } catch (fallbackError) {
           console.error("[Agent] Fallback-model LLM call also failed:", fallbackError);
-          return { response: this.formatProviderFailure(fallbackError, activeProvider) };
+          modelFallbackError = fallbackError;
         }
       }
       if (
@@ -1230,6 +1243,9 @@ class AgentManager extends AgentProviderRuntime {
             return { response: this.formatProviderFailure(fallbackError, fallbackProvider) };
           }
         }
+      }
+      if (modelFallbackError !== undefined) {
+        return { response: this.formatProviderFailure(modelFallbackError, activeProvider) };
       }
 
       return { response: this.formatProviderFailure(error, activeProvider) };
@@ -1426,6 +1442,7 @@ class AgentManager extends AgentProviderRuntime {
         (toolContext.executionState?.toolCalls.length ?? 0) > toolCallsBeforePrimary;
       // Same-provider model fallback (e.g. NVIDIA model 429s on OpenRouter):
       // retry once with fallback_model before trying a fallback provider.
+      let modelFallbackError: unknown;
       if (
         !primaryExecutedTools &&
         agent.fallback_model &&
@@ -1439,19 +1456,18 @@ class AgentManager extends AgentProviderRuntime {
             agent.fallback_model,
             workspaceAwareMessages,
             tools,
-            { ...toolContext, routerRouteId: undefined }
+            {
+              ...toolContext,
+              routerRouteId: undefined,
+              includeCoolingDownAccounts: true,
+            }
           );
           if (options?.abortSignal?.aborted) throw options.abortSignal.reason;
           return fallbackResult;
         } catch (fallbackError) {
           if (options?.abortSignal?.aborted) throw fallbackError;
           console.error("[Agent] Fallback-model LLM call also failed:", fallbackError);
-          return this.failedExecutionResult(
-            fallbackError,
-            toolContext,
-            activeProvider,
-            agent.fallback_model
-          );
+          modelFallbackError = fallbackError;
         }
       }
       if (
@@ -1483,6 +1499,14 @@ class AgentManager extends AgentProviderRuntime {
             );
           }
         }
+      }
+      if (modelFallbackError !== undefined) {
+        return this.failedExecutionResult(
+          modelFallbackError,
+          toolContext,
+          activeProvider,
+          agent.fallback_model
+        );
       }
 
       return this.failedExecutionResult(error, toolContext, activeProvider, activeModel);
@@ -1552,6 +1576,7 @@ class AgentManager extends AgentProviderRuntime {
       allowedSkillNames: toolPolicy.allowedSkillNames,
       deniedSkillNames: toolPolicy.deniedSkillNames,
       abortSignal: options?.abortSignal,
+      includeCoolingDownAccounts: options?.includeCoolingDownAccounts === true,
       modelParamsOverride: options?.modelParamsOverride,
       useModelRouter: options?.useModelRouter === true,
       maxToolCalls: options?.maxToolCalls,

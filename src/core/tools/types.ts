@@ -46,6 +46,7 @@ export interface ToolContext {
   allowedSkillNames?: string[];
   deniedSkillNames?: string[];
   abortSignal?: AbortSignal;
+  includeCoolingDownAccounts?: boolean;
   modelParamsOverride?: Record<string, unknown>;
   useModelRouter?: boolean;
   activeModel?: string;

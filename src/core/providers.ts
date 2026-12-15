@@ -198,11 +198,22 @@ class ProviderManager {
     return provider ? { provider } : undefined;
   }
 
-  async getAccountPoolCandidates(id: string, poolId?: string): Promise<Provider[]> {
+  async getAccountPoolCandidates(
+    id: string,
+    poolId?: string,
+    includeCoolingDown = false
+  ): Promise<Provider[]> {
     const primary = this.getWithCredentials(id);
     if (!primary) return [];
     const storedProviders = tables.providers.all() as Provider[];
-    const candidates = providerAccountPoolCandidates(poolId, primary, storedProviders);
+    const candidates = providerAccountPoolCandidates(
+      poolId,
+      primary,
+      storedProviders,
+      Date.now(),
+      new Map(),
+      includeCoolingDown
+    );
     const resolvedCandidates = candidates.flatMap((candidate) => {
       const resolved = this.getWithCredentials(candidate.id);
       return resolved ? [resolved] : [];
@@ -231,7 +242,8 @@ class ProviderManager {
       primary,
       storedProviders,
       Date.now(),
-      remainingByProviderId
+      remainingByProviderId,
+      includeCoolingDown
     );
     const resolvedById = new Map(resolvedCandidates.map((candidate) => [candidate.id, candidate]));
     return ranked.flatMap((candidate) => {

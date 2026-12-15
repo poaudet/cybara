@@ -28,6 +28,24 @@ function stubExecute(content: string) {
   agentManager.execute = stub;
 }
 
+function stubFailingExecute() {
+  executeCallCount = 0;
+  const stub: typeof agentManager.execute = async () => {
+    executeCallCount += 1;
+    return {
+      content: "",
+      thinking: undefined,
+      tool_calls: [],
+      provider: undefined,
+      provider_id: undefined,
+      provider_name: undefined,
+      model: undefined,
+      failure: { category: "rate_limit", retryable: true },
+    };
+  };
+  agentManager.execute = stub;
+}
+
 const substantiveClaim =
   "I've implemented the full migration and verified the importer end to end. The schema now " +
   "matches the fixture, the regression suite is green, and this covers everything requested in " +
@@ -90,5 +108,14 @@ describe("assistant response recovery", () => {
 
     expect(result.responseContent).toBe(substantiveClaim);
     expect(result.responseContent).not.toMatch(/couldn't (?:complete|verify|finish|move beyond)/);
+  });
+
+  test("stops recovery immediately when a retry returns a structured provider failure", async () => {
+    stubFailingExecute();
+    const result = await recoverAssistantResponse(recoveryParams(freshExecutionMessages));
+
+    expect(executeCallCount).toBe(1);
+    expect(result.result?.failure).toEqual({ category: "rate_limit", retryable: true });
+    expect(result.responseContent).toBe("");
   });
 });

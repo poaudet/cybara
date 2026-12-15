@@ -226,7 +226,8 @@ export function providerAccountPoolCandidates(
   primary: Provider,
   providers: readonly Provider[],
   now = Date.now(),
-  remainingByProviderId: ReadonlyMap<string, number> = new Map()
+  remainingByProviderId: ReadonlyMap<string, number> = new Map(),
+  includeCoolingDown = false
 ): Provider[] {
   if (!poolId) return [primary];
   const pool = getProviderAccountPool(poolId);
@@ -235,11 +236,13 @@ export function providerAccountPoolCandidates(
   return pool.accounts
     .flatMap((member, index) => {
       const provider = providersById.get(member.providerId);
-      return provider && provider.provider === pool.provider && isAvailable(provider.id, now)
-        ? [{ provider, member, index }]
+      const coolingDown = provider ? !isAvailable(provider.id, now) : false;
+      return provider && provider.provider === pool.provider && (includeCoolingDown || !coolingDown)
+        ? [{ provider, member, index, coolingDown }]
         : [];
     })
     .sort((left, right) => {
+      if (left.coolingDown !== right.coolingDown) return left.coolingDown ? 1 : -1;
       const leftPriority = left.member.priority;
       const rightPriority = right.member.priority;
       if (leftPriority !== undefined || rightPriority !== undefined) {
