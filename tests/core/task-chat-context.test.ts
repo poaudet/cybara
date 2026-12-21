@@ -73,7 +73,7 @@ describe("scheduled task chat context", () => {
 
     const task = taskScheduler.create({
       name: "Continue assigned chat",
-      action: "Scheduled action marker",
+      action: "Scheduled follow-up",
       config: { action: "Scheduled action marker" },
       session_id: sessionId,
       enabled: false,
@@ -166,20 +166,19 @@ describe("scheduled task chat context", () => {
       sessionId,
       tools: false,
     });
-    let trigger: Promise<boolean> | undefined;
+    await activeTurnStarted;
+
+    const task = taskScheduler.create({
+      name: "Queue into active chat",
+      action: "Queued follow-up",
+      config: { action: "Queued scheduled marker" },
+      session_id: sessionId,
+      enabled: false,
+    });
+    taskIds.push(task.id);
+    const trigger = taskScheduler.trigger(task.id);
+
     try {
-      await activeTurnStarted;
-
-      const task = taskScheduler.create({
-        name: "Queue into active chat",
-        action: "Queued scheduled marker",
-        config: { action: "Queued scheduled marker" },
-        session_id: sessionId,
-        enabled: false,
-      });
-      taskIds.push(task.id);
-      trigger = taskScheduler.trigger(task.id);
-
       for (let attempt = 0; attempt < 100; attempt += 1) {
         if (listPendingChatMessages(sessionId).length > 0) break;
         await Bun.sleep(10);
@@ -188,28 +187,27 @@ describe("scheduled task chat context", () => {
         "Queued scheduled marker",
       ]);
       expect(tables.taskRuns.getByTask(task.id)[0]?.status).toBe("running");
-
-      releaseActiveTurn?.();
-      await activeTurn;
-      expect(await trigger).toBe(true);
-
-      const runs = tables.taskRuns.getByTask(task.id);
-      expect(runs[0]?.status).toBe("completed");
-      expect(runs[0]?.result_preview).toBe("Queued scheduled turn complete");
-      const messages = (await getSessionMessages(sessionId)).filter(
-        (message) => message.role !== "system"
-      );
-      expect(messages.map((message) => message.content)).toEqual([
-        "Baseline marker",
-        "Baseline complete",
-        "Long active marker",
-        "Long active turn complete",
-        "Queued scheduled marker",
-        "Queued scheduled turn complete",
-      ]);
     } finally {
       releaseActiveTurn?.();
-      await Promise.allSettled([activeTurn, ...(trigger ? [trigger] : [])]);
+      await activeTurn;
+      await trigger;
     }
+
+    expect(await trigger).toBe(true);
+
+    const runs = tables.taskRuns.getByTask(task.id);
+    expect(runs[0]?.status).toBe("completed");
+    expect(runs[0]?.result_preview).toBe("Queued scheduled turn complete");
+    const messages = (await getSessionMessages(sessionId)).filter(
+      (message) => message.role !== "system"
+    );
+    expect(messages.map((message) => message.content)).toEqual([
+      "Baseline marker",
+      "Baseline complete",
+      "Long active marker",
+      "Long active turn complete",
+      "Queued scheduled marker",
+      "Queued scheduled turn complete",
+    ]);
   }, 20_000);
 });
