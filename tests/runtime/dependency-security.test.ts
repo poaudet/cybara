@@ -11,6 +11,12 @@ function runDependencyCheck(directory: string, source: string): void {
 }
 
 describe("dependency security", () => {
+  test("package manifests do not emit Bun warnings", () => {
+    for (const directory of ["../../", "../../ui/", "../../apps/mobile/"]) {
+      runDependencyCheck(directory, "");
+    }
+  });
+
   test("HTML parsers handle consecutive low surrogates without throwing", () => {
     const source = `
       import { strict as assert } from "node:assert";
