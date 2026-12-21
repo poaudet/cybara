@@ -1,0 +1,26 @@
+diff --git a/dist/parse.js b/dist/parse.js
+index 2bded1981e453ae6bdca04e1472c087f4a9dc234..3612da284342690f02ac5d8c2298debda07fa15d 100644
+--- a/dist/parse.js
++++ b/dist/parse.js
+@@ -14,7 +14,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
+     Object.defineProperty(exports, "__esModule", { value: true });
+     exports.parse = void 0;
+     var bplist_parser_1 = __importDefault(require("bplist-parser"));
+-    var plist_1 = __importDefault(require("plist"));
++    var plist_1 = { default: require("plist") };
+     /**
+      * Detects the format of the given string or buffer, then attempts to parse the
+      * payload using the appropriate tooling.
+diff --git a/dist/stringify.js b/dist/stringify.js
+index ea1d4f8a3bfbe8c347bc4a52a17bbf4f72df6dd0..2b82bcc3cdfeacd08ff50e90ae0cb541c77d767e 100644
+--- a/dist/stringify.js
++++ b/dist/stringify.js
+@@ -13,7 +13,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
+     "use strict";
+     Object.defineProperty(exports, "__esModule", { value: true });
+     exports.stringify = void 0;
+-    var plist_1 = __importDefault(require("plist"));
++    var plist_1 = { default: require("plist") };
+     function stringify(anObject) {
+         return plist_1.default.build(anObject);
+     }

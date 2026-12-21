@@ -168,6 +168,7 @@
     "minimatch": "5.1.8",
     "onnxruntime-common": "1.31.1",
     "onnxruntime-node": "1.31.1",
+    "parse5": "8.1.1",
     "path-to-regexp": "8.4.2",
     "protobufjs": "8.8.1",
     "proxy-addr": "2.0.8",
