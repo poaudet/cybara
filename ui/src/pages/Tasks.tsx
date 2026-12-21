@@ -343,7 +343,9 @@ export function Tasks() {
                           <p className="text-sm text-gray-400 mt-1">{task.description}</p>
                         )}
                         {getTaskAction(task) && (
-                          <p className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-300">{getTaskAction(task)}</p>
+                          <p className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-300">
+                            {getTaskAction(task)}
+                          </p>
                         )}
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3 text-sm">
                           <div className="flex min-w-0 items-center gap-1.5 text-gray-400">
@@ -647,10 +649,10 @@ function TaskModal({
 
         <Textarea
           name="action"
-          label="Action / Prompt"
-          placeholder="What should the agent do?"
+          label="Action summary"
+          placeholder="Briefly summarize this task"
           rows={3}
-          defaultValue={task ? getTaskAction(task) : ""}
+          defaultValue={task?.action ?? ""}
           required
         />
 
@@ -659,7 +661,7 @@ function TaskModal({
           label="Task prompt"
           placeholder="What should the agent do?"
           rows={5}
-          defaultValue={task ? getTaskPrompt(task) : ""}
+          defaultValue={task ? getTaskAction(task) : ""}
           required
         />
 
