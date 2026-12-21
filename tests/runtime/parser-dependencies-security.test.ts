@@ -27,14 +27,14 @@ describe("parser dependencies", () => {
     });
   }
 
-  test("mobile plist uses the XML-only release with a working consumer", () => {
+  test("mobile plist uses the patched release with a working consumer", () => {
     const load = createRequire(path.resolve("apps/mobile/package.json"));
     const version = load("plist/package.json") as { version: string };
     const plist = load("plist") as { parseBinary?: unknown };
     const simplePlist = load("simple-plist") as SimplePlist;
     const value = { CFBundleIdentifier: "com.example.app", enabled: true };
-    expect(version.version).toBe("3.1.1");
-    expect(plist.parseBinary).toBeUndefined();
+    expect(version.version).toBe("5.0.1");
+    expect(plist.parseBinary).toBeTypeOf("function");
     expect(simplePlist.parse(simplePlist.stringify(value))).toEqual(value);
   });
 });
