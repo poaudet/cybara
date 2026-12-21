@@ -1,6 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "include": ["files", "dependencies", "devDependencies", "unlisted", "binaries", "unresolved"],
+  "ignoreIssues": {
+    "tests/ui/html-parser-security.test.ts": ["unlisted"]
+  },
   "workspaces": {
     ".": {
       "entry": [
