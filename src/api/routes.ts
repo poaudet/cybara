@@ -178,6 +178,8 @@ import {
 } from "./routes/_shared";
 import { accountConnectorRoutes } from "./routes/account-connectors";
 import { browserSupervisionRoutes } from "./routes/browser-supervision";
+import { dreamRoutes } from "./routes/dream";
+import { memoryImageRoutes } from "./routes/memory-images";
 import { evalRoutes } from "./routes/evals";
 import { externalTelemetryRoutes } from "./routes/external-telemetry";
 import { getProcessMemoryUsage, healthRoutes } from "./routes/health";
@@ -209,9 +211,11 @@ import { decisionRoutes } from "./routes/decisions";
 import { formatSkillInstallSpec } from "./routes/skill-formatting";
 import { speechRoutes } from "./routes/speech";
 import { toolCapabilityPolicyRoutes } from "./routes/tool-capability-policy";
+import { toolProfileRoutes } from "./routes/tool-profiles";
 import { walletRoutes } from "./routes/wallet";
 import { webResearchRoutes } from "./routes/web-research-routes";
 import {
+  addMcpHttpAllowlistCidr,
   clearGatewayPassword,
   getGatewayAuthSettings,
   revealGatewayApiKey,
@@ -220,6 +224,7 @@ import {
   securityCheck,
   setGatewayBasePath,
   setGatewayPassword,
+  removeMcpHttpAllowlistCidr,
   setGatewayRemoteAccessSettings,
   setRequireAuthForLocalhost,
   validateUrl,
@@ -260,6 +265,7 @@ const CONFIG_VALUE_SETTERS: Record<string, (value: unknown) => void> = {
   web_tool_url_policy: (value) => config.setWebToolUrlPolicy(value),
   sensitive_file_policy: (value) => config.setSensitiveFilePolicy(value),
   memory: (value) => config.setMemoryBehaviorSettings(value),
+  memory_dream: (value) => config.setMemoryDreamSettings(value),
   llm_timeouts: (value) => config.setLlmTimeoutSettings(value),
   memory_provider: (value) => config.setMemoryProviderSettings(value),
   token_optimization: (value) => config.setTokenOptimizationSettings(value),
@@ -277,7 +283,10 @@ const routes: Record<string, RouteHandler> = {
   ...sessionEventRoutes,
   ...externalTelemetryRoutes,
   ...toolCapabilityPolicyRoutes,
+  ...toolProfileRoutes,
   ...decisionRoutes,
+  ...dreamRoutes,
+  ...memoryImageRoutes,
   ...browserSupervisionRoutes,
   ...ideLspRoutes,
   ...runtimeRoutes,
@@ -369,6 +378,7 @@ const routes: Record<string, RouteHandler> = {
     sandbox_runtime: redactSandboxRuntimeConfig(config.getSandboxRuntime()),
     workspace_indexer: config.getWorkspaceIndexerSettings(),
     memory: config.getMemoryBehaviorSettings(),
+    memory_dream: config.getMemoryDreamSettings(),
     llm_timeouts: config.getLlmTimeoutSettings(),
     memory_provider: redactMemoryProviderSettings(config.getMemoryProviderSettings()),
     token_optimization: config.getTokenOptimizationSettings(),
@@ -396,6 +406,8 @@ const routes: Record<string, RouteHandler> = {
       gatewayPassword?: unknown;
       clearGatewayPassword?: unknown;
       remoteAccess?: unknown;
+      mcpHttpAllowlistCidrAdd?: unknown;
+      mcpHttpAllowlistCidrRemove?: unknown;
     };
     const settings = getGatewayAuthSettings();
 
@@ -446,6 +458,10 @@ const routes: Record<string, RouteHandler> = {
     }
 
     if (data.remoteAccess !== undefined) setGatewayRemoteAccessSettings(data.remoteAccess);
+    if (data.mcpHttpAllowlistCidrAdd !== undefined)
+      addMcpHttpAllowlistCidr(data.mcpHttpAllowlistCidrAdd);
+    if (data.mcpHttpAllowlistCidrRemove !== undefined)
+      removeMcpHttpAllowlistCidr(data.mcpHttpAllowlistCidrRemove);
 
     if (data.clearGatewayPassword !== undefined) {
       if (data.clearGatewayPassword !== true) {
@@ -872,8 +888,12 @@ const routes: Record<string, RouteHandler> = {
     return await handleMemoryList();
   },
   "POST /api/memory": async (body) => {
-    const data = body as { file?: string; content?: string };
-    return await handleMemoryCreate(data.file || "", data.content || "");
+    const data = body as {
+      file?: string;
+      content?: string;
+      images?: Array<{ alt?: string; url?: string }>;
+    };
+    return await handleMemoryCreate(data.file || "", data.content || "", data.images);
   },
   "GET /api/memory/search": async (_body, params) => {
     return await handleMemorySearch(params!.query || "");
@@ -1849,7 +1869,7 @@ export async function handleRequest(req: {
     };
   }
 
-  const { routeKey, params } = findRoute(method, path);
+  const { routeKey, params } = routeMatcher.match(method, path);
 
   for (const [key, value] of url.searchParams.entries()) {
     params[key] = value;
@@ -1975,11 +1995,4 @@ export async function handleRequest(req: {
       },
     };
   }
-}
-
-function findRoute(
-  method: string,
-  path: string
-): { routeKey: string | null; params: Record<string, string> } {
-  return routeMatcher.match(method, path);
 }

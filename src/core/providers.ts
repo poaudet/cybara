@@ -691,9 +691,9 @@ export function getDefaultModel(providerType: string): string {
     cursor: "default",
     devin: "claude-sonnet-5-medium",
     "gitlab-duo": "duo-chat-sonnet-4-6",
-    minimax: "MiniMax-M3",
-    "minimax-portal": "MiniMax-M3",
-    "minimax-portal-cn": "MiniMax-M3",
+    minimax: "MiniMax-M4",
+    "minimax-portal": "MiniMax-M4",
+    "minimax-portal-cn": "MiniMax-M4",
     google: "gemini-3.1-pro-preview",
     google_vertex: "gemini-3.6-flash",
     antigravity: "gemini-3.8-flash-tiered",
@@ -759,6 +759,7 @@ export function getDefaultModel(providerType: string): string {
     "opencode-go": "deepseek-v4-pro",
     ds4: "deepseek-v4-flash",
     inferrs: "google/gemma-4-E2B-it",
+    rad: "qwen4-35b-a3b",
     bedrock: "anthropic.claude-opus-4-8",
   };
   const resolvedProviderType = resolveProviderType(providerType);

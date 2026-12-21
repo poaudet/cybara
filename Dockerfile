@@ -1,18 +1,16 @@
-FROM oven/bun:1.4.4 AS build
+FROM oven/bun:1.4.5 AS build
 
 WORKDIR /app
 
-COPY package.json bun.lock ./
-COPY ui/package.json ui/bun.lock ./ui/
-
-RUN bun install --frozen-lockfile
-RUN cd ui && bun install --frozen-lockfile
+ENV PUPPETEER_SKIP_DOWNLOAD=true
 
 COPY . .
 
+RUN bun install --frozen-lockfile --ignore-scripts && bun run scripts/postinstall.ts
+
 RUN bun run build:all
 
-FROM oven/bun:1.4.4 AS runtime
+FROM oven/bun:1.4.5 AS runtime
 
 WORKDIR /app
 
