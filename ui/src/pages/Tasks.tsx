@@ -49,7 +49,7 @@ import { useQuery } from "@tanstack/react-query";
 import { tasksApi } from "@/lib/api";
 import { buildSessionChatPath } from "./chat/chatRoute";
 import { taskMatchesScope } from "./taskScope";
-import { getTaskAction } from "@/lib/task-utils";
+import { getTaskPrompt } from "@/lib/task-utils";
 
 interface TaskRun {
   id: string;
@@ -119,7 +119,8 @@ export function Tasks() {
     const normalizedSearch = searchQuery.toLowerCase();
     return (
       task.name.toLowerCase().includes(normalizedSearch) ||
-      getTaskAction(task).toLowerCase().includes(normalizedSearch)
+      (task.action || "").toLowerCase().includes(normalizedSearch) ||
+      getTaskPrompt(task).toLowerCase().includes(normalizedSearch)
     );
   });
   const scopeTaskCount = scopedTasks?.length ?? 0;
@@ -342,9 +343,12 @@ export function Tasks() {
                         {task.description && (
                           <p className="text-sm text-gray-400 mt-1">{task.description}</p>
                         )}
-                        {getTaskAction(task) && (
+                        {task.action && (
+                          <p className="mt-2 break-words text-sm text-gray-300">{task.action}</p>
+                        )}
+                        {getTaskPrompt(task) && (
                           <p className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-300">
-                            {getTaskAction(task)}
+                            {getTaskPrompt(task)}
                           </p>
                         )}
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3 text-sm">
@@ -650,8 +654,8 @@ function TaskModal({
         <Textarea
           name="action"
           label="Action summary"
-          placeholder="Briefly summarize this task"
-          rows={3}
+          placeholder="Briefly describe the task"
+          rows={2}
           defaultValue={task?.action ?? ""}
           required
         />
@@ -661,7 +665,7 @@ function TaskModal({
           label="Task prompt"
           placeholder="What should the agent do?"
           rows={5}
-          defaultValue={task ? getTaskAction(task) : ""}
+          defaultValue={task ? getTaskPrompt(task) : ""}
           required
         />
 
