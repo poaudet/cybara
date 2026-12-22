@@ -880,7 +880,7 @@ class AgentManager extends AgentProviderRuntime {
       modelDisplay: agent.model || "MiniMax-M2.5",
       tools: this.getAgentTools(agent).map((t) => t.name),
       executionMode: agent.type === "planner" ? "plan" : "execute",
-      skills: scopedSkills,
+      skills: eligibleSkills,
       contextFiles: promptMode === "agent-lean" ? [] : getBootstrapContextFiles(homeDir),
       sandboxInfo: getSandboxPromptInfo(homeDir),
     });

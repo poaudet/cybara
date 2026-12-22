@@ -116,14 +116,6 @@ function buildConfig(formData: FormData, existing?: unknown): Record<string, unk
   } else {
     delete config.promptMode;
   }
-  config.skill_policy = updateSkillPolicy(
-    readSkillPolicy(config),
-    formData.get("skills_enabled") !== "disabled",
-    String(formData.get("skill_allow_mode") || "all"),
-    String(formData.get("allowed_skills") || ""),
-    String(formData.get("denied_skills") || "")
-  );
-  delete config.skillPolicy;
   const imageInput = (formData.get("image_input") as string) || "auto";
   if (imageInput === "enabled" || imageInput === "disabled") {
     config.image_input = imageInput;
